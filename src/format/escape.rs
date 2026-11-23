@@ -62,7 +62,7 @@ fn looks_like_entity(rest: &[u8]) -> bool {
 
 /// Escape a wrapped line whose first characters would start a block construct
 /// on reparse (list marker, heading, quote, setext underline, fence,
-/// footnote definition).
+/// footnote definition, alert marker).
 /// Emphasis delimiters never trigger this: `*` and `_` in prose are already
 /// escaped by `escape_text_into`, and delimiter runs glue to their word.
 pub fn escape_line_start(line: String) -> String {
@@ -106,16 +106,27 @@ pub fn escape_line_start(line: String) -> String {
         b'~' if bytes.len() >= 3 && bytes[1] == b'~' && bytes[2] == b'~' => {
             return escape_at(&line, 0);
         }
-        // A footnote reference followed by `:` would open a definition. The
-        // label match is the parser's: no `]`, space, or tab.
-        b'[' if bytes.get(1) == Some(&b'^') => {
-            let label = bytes[2..]
-                .iter()
-                .take_while(|b| !matches!(b, b']' | b' ' | b'\t'))
-                .count();
-            let close = 2 + label;
-            if label > 0 && bytes.get(close..close + 2) == Some(b"]:") {
-                return escape_at(&line, close + 1);
+        b'[' => {
+            // A footnote reference followed by `:` would open a definition.
+            // The label match is the parser's: no `]`, space, or tab.
+            if bytes.get(1) == Some(&b'^') {
+                let label = bytes[2..]
+                    .iter()
+                    .take_while(|b| !matches!(b, b']' | b' ' | b'\t'))
+                    .count();
+                let close = 2 + label;
+                if label > 0 && bytes.get(close..close + 2) == Some(b"]:") {
+                    return escape_at(&line, close + 1);
+                }
+            }
+            // An alert marker opens an alert on a quote's first line. Text
+            // brackets are always escaped, so only a link's text lands here,
+            // and escaping `[` would break the link. The kinds mirror
+            // comrak's alert scanner: update them when comrak adds one.
+            const KINDS: [&str; 5] = ["note", "tip", "important", "warning", "caution"];
+            let marker = line[1..].strip_prefix('!').and_then(|r| r.split_once(']'));
+            if marker.is_some_and(|(kind, _)| KINDS.iter().any(|k| kind.eq_ignore_ascii_case(k))) {
+                return escape_at(&line, 1);
             }
         }
         b'0'..=b'9' => {
@@ -197,5 +208,12 @@ mod tests {
         assert_eq!(escape_line_start("[^a b]: x".into()), "[^a b]: x");
         assert_eq!(escape_line_start("[^a][^b]: x".into()), "[^a][^b]: x");
         assert_eq!(escape_line_start("[^a] x:".into()), "[^a] x:");
+        assert_eq!(escape_line_start("[!NOTE](u) x".into()), "[\\!NOTE](u) x");
+        assert_eq!(escape_line_start("[!tip][r]".into()), "[\\!tip][r]");
+        assert_eq!(escape_line_start("[!note x](u)".into()), "[!note x](u)");
+        assert_eq!(escape_line_start("[!](u)".into()), "[!](u)");
+        assert_eq!(escape_line_start("[!Unpin](u)".into()), "[!Unpin](u)");
+        assert_eq!(escape_line_start("[![b](i)](u)".into()), "[![b](i)](u)");
+        assert_eq!(escape_line_start("[a](u)".into()), "[a](u)");
     }
 }
