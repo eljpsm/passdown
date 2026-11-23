@@ -19,8 +19,9 @@ mod wrap;
 mod fixture_tests;
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 
-use comrak::nodes::NodeValue;
+use comrak::nodes::{AstNode, NodeValue};
 use comrak::{Arena, Options, parse_document};
 
 use crate::diagnostics::Diagnostic;
@@ -62,12 +63,43 @@ pub(crate) fn format_document(input: &str) -> FormatResult {
     let arena = Arena::new();
     let root = parse_document(&arena, &cleaned, &comrak_options(&cleaned));
     let source_lines: Vec<&str> = cleaned.lines().collect();
+    restore_footnote_labels(root, &source_lines);
     let mut serializer = Serializer::new(source_lines);
     directives::serialize_document(&mut serializer, root);
     let diagnostics = std::mem::take(&mut serializer.diags);
     FormatResult {
         output: serializer.finish(),
         diagnostics,
+    }
+}
+
+/// comrak turns Unicode whitespace in a footnote label into ASCII spaces,
+/// which a definition label cannot hold (`[^a b]:` is a link definition).
+/// Put back each definition's label as written in the source, on it and on
+/// every reference to it.
+fn restore_footnote_labels<'a>(root: &'a AstNode<'a>, source_lines: &[&str]) {
+    let mut written = HashMap::new();
+    for node in root.descendants() {
+        let mut data = node.data.borrow_mut();
+        let start = data.sourcepos.start;
+        // The 1-based column is that of `[`.
+        if let NodeValue::FootnoteDefinition(def) = &mut data.value
+            && let Some((label, _)) = source_lines
+                .get(start.line - 1)
+                .and_then(|line| line.get(start.column - 1..))
+                .and_then(|rest| rest.strip_prefix("[^"))
+                .and_then(|rest| rest.split_once(']'))
+        {
+            written.insert(def.name.clone(), label.to_string());
+            def.name = label.to_string();
+        }
+    }
+    for node in root.descendants() {
+        if let NodeValue::FootnoteReference(reference) = &mut node.data.borrow_mut().value
+            && let Some(label) = written.get(&reference.name)
+        {
+            reference.name = label.clone();
+        }
     }
 }
 
@@ -190,6 +222,14 @@ mod tests {
                 ..
             }]
         ));
+    }
+
+    #[test]
+    fn footnote_label_whitespace_is_kept() {
+        for space in ['\u{c}', '\u{b}', '\u{85}', '\u{2028}'] {
+            let input = format!("Text[^a{space}b].\n\n[^a{space}b]: Note.\n");
+            assert_eq!(format_document(&input).output, input);
+        }
     }
 
     #[test]
