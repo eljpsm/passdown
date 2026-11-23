@@ -13,7 +13,10 @@ Entities stay what they decode to: [dest](a&amp;amp;b) and
 A line ending becomes a reference: [dest](a&#10;b) and [title](u "a&#10;# b").
 
 Text equal to a URL that no autolink can hold stays inline:
-[http://ab](<http://ab>) and [http://a&amp;amp;b](http://a&amp;amp;b).
+[http://ab](<http://ab>).
+
+An autolink keeps text that looks like an entity: <http://x?a=1&b;c> and
+[http://a&amp;amp;b](http://a&amp;amp;b).
 
 A link with a title never becomes an autolink, or the title would be lost:
 [https://example.com](https://example.com "Example site").

@@ -3,7 +3,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::diagnostics::{DiagKind, Diagnostic};
 
-use super::escape::{escape_info, escape_text_into, has_entity};
+use super::escape::{escape_entities, escape_info, escape_text_into};
 use super::normalize;
 
 /// An unbreakable unit of wrapped output. Breaks are only allowed between
@@ -342,8 +342,9 @@ fn text(b: &mut ChunkBuilder, literal: &str) {
 /// A CommonMark autolink round-trips as a Link whose only child is a Text
 /// equal to the URL (or the URL minus a `mailto:` prefix). The URL must
 /// carry a real URI scheme: `<...>` around a bare relative path is raw HTML
-/// on reparse, not a link. An autolink has no title, holds no spaces,
-/// control characters, or angle brackets, and decodes no entities.
+/// on reparse, not a link. An autolink has no title and holds no spaces,
+/// control characters, or angle brackets. It decodes entities but not
+/// backslash escapes.
 fn autolink<'a>(node: &'a AstNode<'a>, url: &str, title: &str) -> Option<String> {
     if !title.is_empty() {
         return None;
@@ -359,12 +360,11 @@ fn autolink<'a>(node: &'a AstNode<'a>, url: &str, title: &str) -> Option<String>
     if literal
         .chars()
         .any(|c| c.is_ascii_control() || matches!(c, ' ' | '<' | '>'))
-        || has_entity(literal)
     {
         return None;
     }
     if (literal == url && has_uri_scheme(url)) || url.strip_prefix("mailto:") == Some(literal) {
-        Some(format!("<{literal}>"))
+        Some(format!("<{}>", escape_entities(literal)))
     } else {
         None
     }

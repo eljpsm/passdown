@@ -53,10 +53,21 @@ pub fn escape_info(info: &str) -> String {
     out
 }
 
-/// True if `text` holds an `&` that starts an entity.
-pub fn has_entity(text: &str) -> bool {
+/// Write each `&` that starts an entity as `&amp;`. For autolinks, where the
+/// parser decodes entities but not backslash escapes.
+pub fn escape_entities(text: &str) -> String {
     let bytes = text.as_bytes();
-    (0..bytes.len()).any(|i| bytes[i] == b'&' && looks_like_entity(&bytes[i + 1..]))
+    let mut out = String::with_capacity(text.len());
+    let mut start = 0;
+    for (i, &b) in bytes.iter().enumerate() {
+        if b == b'&' && looks_like_entity(&bytes[i + 1..]) {
+            out.push_str(&text[start..i]);
+            out.push_str("&amp;");
+            start = i + 1;
+        }
+    }
+    out.push_str(&text[start..]);
+    out
 }
 
 /// True if `rest` begins like an HTML entity body (`amp;`, `#38;`, `#x26;`).
@@ -201,11 +212,11 @@ mod tests {
     }
 
     #[test]
-    fn entity_detection() {
-        assert!(has_entity("a&amp;b"));
-        assert!(has_entity("&#38;"));
-        assert!(!has_entity("?a=1&b=2"));
-        assert!(!has_entity("a&"));
+    fn entities_escaped() {
+        assert_eq!(escape_entities("a&amp;b"), "a&amp;amp;b");
+        assert_eq!(escape_entities("&#38;x&b;"), "&amp;#38;x&amp;b;");
+        assert_eq!(escape_entities("?a=1&b=2\\*"), "?a=1&b=2\\*");
+        assert_eq!(escape_entities("a&"), "a&");
     }
 
     #[test]
