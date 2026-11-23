@@ -27,10 +27,12 @@ pub fn escape_text_into(out: &mut String, text: &str) {
     out.push_str(&text[start..]);
 }
 
-/// Escape a code fence's info string. The parser decodes entities in it,
-/// then backslash escapes, so a `&` that starts an entity is written as
-/// `&amp;` (a backslash would itself be decoded first) and a backslash before
-/// punctuation is doubled.
+/// Escape a string the parser decodes entities in, then backslash escapes:
+/// a code fence's info string, an alert title, a link destination or title.
+/// A `&` that starts an entity is written as `&amp;` (a backslash would
+/// itself be decoded first) and a backslash before punctuation is doubled.
+/// A decoded line break is written as a reference to keep the string on its
+/// line.
 pub fn escape_info(info: &str) -> String {
     let mut out = String::with_capacity(info.len());
     let bytes = info.as_bytes();
@@ -39,6 +41,8 @@ pub fn escape_info(info: &str) -> String {
         let rep = match b {
             b'\\' if bytes.get(i + 1).is_some_and(|c| c.is_ascii_punctuation()) => "\\\\",
             b'&' if looks_like_entity(&bytes[i + 1..]) => "&amp;",
+            b'\n' => "&#xA;",
+            b'\r' => "&#xD;",
             _ => continue,
         };
         out.push_str(&info[start..i]);
@@ -184,6 +188,8 @@ mod tests {
         assert_eq!(escape_info("a&amp;b"), "a&amp;amp;b");
         assert_eq!(escape_info("a&b"), "a&b");
         assert_eq!(escape_info("\\&amp;"), "\\\\&amp;amp;");
+        assert_eq!(escape_info("a\nb\rc"), "a&#xA;b&#xD;c");
+        assert_eq!(escape_info("\\\n"), "\\&#xA;");
     }
 
     #[test]

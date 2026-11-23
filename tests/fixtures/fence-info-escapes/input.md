@@ -8,6 +8,12 @@ x
 x
 ```
 
+A line break stays a reference, so the code keeps its lines:
+
+```rust&#10;x
+code
+```
+
 Non-ASCII whitespace stays part of it:
 
 ``` rust 

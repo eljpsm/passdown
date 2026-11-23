@@ -1,6 +1,7 @@
 use comrak::nodes::{AstNode, NodeValue};
 
 use super::code::serialize_code_block;
+use super::escape::escape_info;
 use super::inline::{collect_chunks, collect_text};
 use super::list::serialize_list;
 use super::state::Serializer;
@@ -264,12 +265,14 @@ pub fn serialize_block<'a>(s: &mut Serializer<'_>, node: &'a AstNode<'a>) {
             // name, so new kinds round-trip without a match arm here.
             let kind = alert.alert_type.default_title().to_uppercase();
             let header = match &alert.title {
-                Some(title) => format!("[!{kind}] {title}"),
+                Some(title) => format!("[!{kind}] {}", escape_info(title)),
                 None => format!("[!{kind}]"),
             };
             drop(data);
             s.push_prefix("> ", "> ");
-            s.push_line(&header);
+            // Literal: comrak trimmed ASCII whitespace from the title, so any
+            // whitespace that ends it here belongs to it.
+            s.push_literal_line(&header);
             serialize_blocks(s, node.children());
             s.pop_prefix();
         }
