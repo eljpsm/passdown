@@ -61,7 +61,8 @@ fn looks_like_entity(rest: &[u8]) -> bool {
 }
 
 /// Escape a wrapped line whose first characters would start a block construct
-/// on reparse (list marker, heading, quote, setext underline, fence).
+/// on reparse (list marker, heading, quote, setext underline, fence,
+/// footnote definition).
 /// Emphasis delimiters never trigger this: `*` and `_` in prose are already
 /// escaped by `escape_text_into`, and delimiter runs glue to their word.
 pub fn escape_line_start(line: String) -> String {
@@ -104,6 +105,18 @@ pub fn escape_line_start(line: String) -> String {
         }
         b'~' if bytes.len() >= 3 && bytes[1] == b'~' && bytes[2] == b'~' => {
             return escape_at(&line, 0);
+        }
+        // A footnote reference followed by `:` would open a definition. The
+        // label match is the parser's: no `]`, space, or tab.
+        b'[' if bytes.get(1) == Some(&b'^') => {
+            let label = bytes[2..]
+                .iter()
+                .take_while(|b| !matches!(b, b']' | b' ' | b'\t'))
+                .count();
+            let close = 2 + label;
+            if label > 0 && bytes.get(close..close + 2) == Some(b"]:") {
+                return escape_at(&line, close + 1);
+            }
         }
         b'0'..=b'9' => {
             let digits = bytes.iter().take_while(|b| b.is_ascii_digit()).count();
@@ -178,5 +191,11 @@ mod tests {
         assert_eq!(escape_line_start("===".into()), "\\===");
         assert_eq!(escape_line_start("~~~x".into()), "\\~~~x");
         assert_eq!(escape_line_start("~~x~~".into()), "~~x~~");
+        assert_eq!(escape_line_start("[^a]: x".into()), "[^a]\\: x");
+        assert_eq!(escape_line_start("[^a]:".into()), "[^a]\\:");
+        assert_eq!(escape_line_start("[^a\\]: x".into()), "[^a\\]\\: x");
+        assert_eq!(escape_line_start("[^a b]: x".into()), "[^a b]: x");
+        assert_eq!(escape_line_start("[^a][^b]: x".into()), "[^a][^b]: x");
+        assert_eq!(escape_line_start("[^a] x:".into()), "[^a] x:");
     }
 }

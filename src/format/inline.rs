@@ -195,6 +195,14 @@ fn walk<'a>(b: &mut ChunkBuilder, node: &'a AstNode<'a>, diags: &mut Vec<Diagnos
                     },
                 });
             }
+            // `[^a](x)` would read as a link.
+            if normalized.starts_with('(')
+                && node.previous_sibling().is_some_and(|prev| {
+                    matches!(prev.data.borrow().value, NodeValue::FootnoteReference(_))
+                })
+            {
+                b.piece("\\");
+            }
             text(b, &normalized);
         }
         NodeValue::SoftBreak => b.space(),
