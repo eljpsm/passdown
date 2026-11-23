@@ -3,7 +3,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::diagnostics::{DiagKind, Diagnostic};
 
-use super::escape::escape_text_into;
+use super::escape::{escape_info, escape_text_into, has_entity};
 use super::normalize;
 
 /// An unbreakable unit of wrapped output. Breaks are only allowed between
@@ -224,7 +224,7 @@ fn walk<'a>(b: &mut ChunkBuilder, node: &'a AstNode<'a>, diags: &mut Vec<Diagnos
             b.close("~~");
         }
         NodeValue::Link(link) => {
-            if let Some(auto) = autolink(node, &link.url) {
+            if let Some(auto) = autolink(node, &link.url, &link.title) {
                 b.piece(&auto);
             } else {
                 b.open("[");
@@ -270,8 +270,12 @@ fn text(b: &mut ChunkBuilder, literal: &str) {
 /// A CommonMark autolink round-trips as a Link whose only child is a Text
 /// equal to the URL (or the URL minus a `mailto:` prefix). The URL must
 /// carry a real URI scheme: `<...>` around a bare relative path is raw HTML
-/// on reparse, not a link.
-fn autolink<'a>(node: &'a AstNode<'a>, url: &str) -> Option<String> {
+/// on reparse, not a link. An autolink has no title, holds no spaces,
+/// control characters, or angle brackets, and decodes no entities.
+fn autolink<'a>(node: &'a AstNode<'a>, url: &str, title: &str) -> Option<String> {
+    if !title.is_empty() {
+        return None;
+    }
     let first = node.first_child()?;
     if first.next_sibling().is_some() {
         return None;
@@ -280,6 +284,13 @@ fn autolink<'a>(node: &'a AstNode<'a>, url: &str) -> Option<String> {
     let NodeValue::Text(literal) = &data.value else {
         return None;
     };
+    if literal
+        .chars()
+        .any(|c| c.is_ascii_control() || matches!(c, ' ' | '<' | '>'))
+        || has_entity(literal)
+    {
+        return None;
+    }
     if (literal == url && has_uri_scheme(url)) || url.strip_prefix("mailto:") == Some(literal) {
         Some(format!("<{literal}>"))
     } else {
@@ -330,20 +341,37 @@ pub fn math_span(literal: &str, display: bool) -> String {
 }
 
 /// Link/image destination plus optional title, ready to sit inside `(...)`.
+/// The bare form cannot hold whitespace or control characters or start with
+/// `<`, so those take the angle form.
 fn destination(url: &str, title: &str) -> String {
+    let escaped = escape_link_part(url);
     let dest = if url.is_empty() {
         "<>".to_string()
-    } else if url.chars().any(char::is_whitespace) {
-        format!("<{}>", url.replace('<', "\\<").replace('>', "\\>"))
+    } else if url.starts_with('<')
+        || url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_ascii_control())
+    {
+        format!("<{}>", escaped.replace('<', "\\<").replace('>', "\\>"))
     } else {
-        url.replace('(', "\\(").replace(')', "\\)")
+        escaped.replace('(', "\\(").replace(')', "\\)")
     };
     if title.is_empty() {
         dest
     } else {
-        let escaped = title.replace('\\', "\\\\").replace('"', "\\\"");
+        let escaped = escape_link_part(title).replace('"', "\\\"");
         format!("{dest} \"{escaped}\"")
     }
+}
+
+/// The parser decodes a destination or title like a fence info string. A
+/// closing delimiter follows it here, so a final backslash is doubled too.
+fn escape_link_part(text: &str) -> String {
+    let mut out = escape_info(text);
+    if text.ends_with('\\') {
+        out.push('\\');
+    }
+    out
 }
 
 #[cfg(test)]
@@ -380,5 +408,14 @@ mod tests {
         assert_eq!(destination("", ""), "<>");
         assert_eq!(destination("x(1)", ""), "x\\(1\\)");
         assert_eq!(destination("u", "a \"b\""), "u \"a \\\"b\\\"\"");
+        assert_eq!(destination("a\u{1}b", ""), "<a\u{1}b>");
+        assert_eq!(destination("<a", ""), "<\\<a>");
+        assert_eq!(destination("a\\", ""), "a\\\\");
+        assert_eq!(destination("a\\(", ""), "a\\\\\\(");
+        assert_eq!(destination("a\\b", ""), "a\\b");
+        assert_eq!(destination("&amp;", ""), "&amp;amp;");
+        assert_eq!(destination("a\nb", ""), "<a&#xA;b>");
+        assert_eq!(destination("u", "a\\"), "u \"a\\\\\"");
+        assert_eq!(destination("u", "a\n# b"), "u \"a&#xA;# b\"");
     }
 }

@@ -53,6 +53,12 @@ pub fn escape_info(info: &str) -> String {
     out
 }
 
+/// True if `text` holds an `&` that starts an entity.
+pub fn has_entity(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    (0..bytes.len()).any(|i| bytes[i] == b'&' && looks_like_entity(&bytes[i + 1..]))
+}
+
 /// True if `rest` begins like an HTML entity body (`amp;`, `#38;`, `#x26;`).
 fn looks_like_entity(rest: &[u8]) -> bool {
     let (digits, body): (fn(&u8) -> bool, &[u8]) = match rest {
@@ -190,6 +196,14 @@ mod tests {
         assert_eq!(escape_info("\\&amp;"), "\\\\&amp;amp;");
         assert_eq!(escape_info("a\nb\rc"), "a&#xA;b&#xD;c");
         assert_eq!(escape_info("\\\n"), "\\&#xA;");
+    }
+
+    #[test]
+    fn entity_detection() {
+        assert!(has_entity("a&amp;b"));
+        assert!(has_entity("&#38;"));
+        assert!(!has_entity("?a=1&b=2"));
+        assert!(!has_entity("a&"));
     }
 
     #[test]
