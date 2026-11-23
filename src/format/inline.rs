@@ -22,10 +22,12 @@ impl Chunk {
 
 /// Accumulates chunks while walking inlines. `glue == true` means the next
 /// piece of text attaches to the last chunk instead of starting a new one;
-/// spaces (and soft breaks) reset it.
+/// spaces (and soft breaks) reset it. `join == true` means the next chunk
+/// joins the last one after a space, so no line break falls between them.
 pub struct ChunkBuilder {
     chunks: Vec<Chunk>,
     glue: bool,
+    join: bool,
 }
 
 impl ChunkBuilder {
@@ -33,6 +35,7 @@ impl ChunkBuilder {
         ChunkBuilder {
             chunks: Vec::new(),
             glue: false,
+            join: false,
         }
     }
 
@@ -42,10 +45,13 @@ impl ChunkBuilder {
 
     /// Write a piece straight into the chunk it lands in.
     fn piece_with(&mut self, write: impl FnOnce(&mut String)) {
-        if self.glue
+        if (self.glue || self.join)
             && let Some(last) = self.chunks.last_mut()
             && !last.break_after
         {
+            if !self.glue {
+                last.text.push(' ');
+            }
             write(&mut last.text);
         } else {
             let mut text = String::new();
@@ -56,6 +62,7 @@ impl ChunkBuilder {
             });
         }
         self.glue = true;
+        self.join = false;
     }
 
     fn space(&mut self) {
@@ -71,6 +78,19 @@ impl ChunkBuilder {
     fn close(&mut self, delim: &str) {
         self.glue = true;
         self.piece(delim);
+    }
+
+    /// Inline HTML. A line that starts with it can open an HTML block on
+    /// reparse, and escaping the `<` would change what renders, so the line
+    /// must not break there. Mid-paragraph only block tags, comments and the
+    /// like open one (types 1 to 6), so those join the chunk before. A
+    /// paragraph's first line also opens one when it is a lone tag (type 7),
+    /// so HTML that starts a paragraph joins the chunk after.
+    fn html(&mut self, literal: &str) {
+        let first = self.chunks.is_empty();
+        self.join |= opens_html_block(literal);
+        self.piece(literal);
+        self.join = first;
     }
 
     fn hard_break(&mut self) {
@@ -93,7 +113,21 @@ impl ChunkBuilder {
 /// leave empty is written as character references instead (see
 /// `walk_inlines`).
 pub fn collect_chunks<'a>(node: &'a AstNode<'a>, diags: &mut Vec<Diagnostic>) -> Vec<Chunk> {
+    collect_chunks_after("", node, diags)
+}
+
+/// Like `collect_chunks`, with `lead` (a task checkbox) as the first chunk,
+/// so the paragraph's first piece knows it does not start the line.
+pub fn collect_chunks_after<'a>(
+    lead: &str,
+    node: &'a AstNode<'a>,
+    diags: &mut Vec<Diagnostic>,
+) -> Vec<Chunk> {
     let mut builder = ChunkBuilder::new();
+    if !lead.is_empty() {
+        builder.piece(lead);
+        builder.space();
+    }
     let children: Vec<_> = node.children().collect();
     let lines = children.split(|n| matches!(n.data.borrow().value, NodeValue::LineBreak));
     for (i, line) in lines.enumerate() {
@@ -241,12 +275,50 @@ fn walk<'a>(b: &mut ChunkBuilder, node: &'a AstNode<'a>, diags: &mut Vec<Diagnos
         NodeValue::FootnoteReference(footnote) => {
             b.piece(&format!("[^{}]", footnote.name));
         }
-        NodeValue::HtmlInline(literal) => b.piece(literal),
+        NodeValue::HtmlInline(literal) => b.html(literal),
         // Anything unexpected: recurse so no content is silently dropped.
         _ => {
             walk_inlines(b, &node.children().collect::<Vec<_>>(), diags);
         }
     }
+}
+
+/// True when a line starting with `html` opens an HTML block that can
+/// interrupt a paragraph: types 1 to 6 in CommonMark 4.6, matched the way
+/// comrak's scanner matches them (case-insensitive).
+fn opens_html_block(html: &str) -> bool {
+    #[rustfmt::skip]
+    const BLOCK_TAGS: &[&str] = &[
+        "address", "article", "aside", "base", "basefont", "blockquote", "body", "caption",
+        "center", "col", "colgroup", "dd", "details", "dialog", "dir", "div", "dl", "dt",
+        "fieldset", "figcaption", "figure", "footer", "form", "frame", "frameset", "h1", "h2",
+        "h3", "h4", "h5", "h6", "head", "header", "hr", "html", "iframe", "legend", "li", "link",
+        "main", "menu", "menuitem", "nav", "noframes", "ol", "optgroup", "option", "p", "param",
+        "search", "section", "summary", "table", "tbody", "td", "tfoot", "th", "thead", "title",
+        "tr", "track", "ul",
+    ];
+    const RAW_TAGS: &[&str] = &["pre", "script", "style", "textarea"];
+    let Some(rest) = html.strip_prefix('<') else {
+        return false;
+    };
+    if let Some(decl) = rest.strip_prefix('!') {
+        return decl.starts_with("--")
+            || decl
+                .get(..7)
+                .is_some_and(|d| d.eq_ignore_ascii_case("[cdata["))
+            || decl.starts_with(|c: char| c.is_ascii_alphabetic());
+    }
+    if rest.starts_with('?') {
+        return true;
+    }
+    let (closing, tag) = match rest.strip_prefix('/') {
+        Some(tag) => (true, tag),
+        None => (false, rest),
+    };
+    let (name, after) = tag.split_at(tag.bytes().take_while(u8::is_ascii_alphanumeric).count());
+    let is = |tags: &[&str]| tags.iter().any(|t| t.eq_ignore_ascii_case(name));
+    let ends = after.is_empty() || after.starts_with([' ', '\t', '\n', '\r', '\x0b', '\x0c', '>']);
+    (ends && !closing && is(RAW_TAGS)) || ((ends || after.starts_with("/>")) && is(BLOCK_TAGS))
 }
 
 /// Split a text run into word chunks. Edge whitespace matters: it breaks the
@@ -399,6 +471,36 @@ mod tests {
         assert_eq!(math_span("x_i + y", false), "$x_i + y$");
         assert_eq!(math_span("a + b", true), "$$a + b$$");
         assert_eq!(math_span("a\n+ b", false), "$a + b$");
+    }
+
+    #[test]
+    fn html_block_starts() {
+        for html in [
+            "<div>",
+            "<DIV class=\"x\">",
+            "</p>",
+            "<hr/>",
+            "<pre>",
+            "<script src=x>",
+            "<!-- c -->",
+            "<?php ?>",
+            "<!DOCTYPE html>",
+            "<![CDATA[x]]>",
+            "<![cdata[x]]>",
+        ] {
+            assert!(opens_html_block(html), "{html}");
+        }
+        for html in [
+            "<span>",
+            "<pre/>",
+            "</pre>",
+            "<p-x>",
+            "<details-x>",
+            "<br>",
+            "<a href=x>",
+        ] {
+            assert!(!opens_html_block(html), "{html}");
+        }
     }
 
     #[test]

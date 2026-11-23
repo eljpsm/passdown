@@ -75,6 +75,8 @@ fn looks_like_entity(rest: &[u8]) -> bool {
 /// footnote definition, alert marker).
 /// Emphasis delimiters never trigger this: `*` and `_` in prose are already
 /// escaped by `escape_text_into`, and delimiter runs glue to their word.
+/// Inline HTML is never escaped, since that would change what renders.
+/// `ChunkBuilder::html` keeps it from starting a line instead.
 pub fn escape_line_start(line: String) -> String {
     let bytes = line.as_bytes();
     if bytes.is_empty() {

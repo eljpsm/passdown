@@ -1,7 +1,7 @@
 use comrak::nodes::{AstNode, ListType, NodeList, NodeValue};
 
 use super::block::{separate, serialize_block, starts_indented};
-use super::inline::{Chunk, collect_chunks};
+use super::inline::collect_chunks_after;
 use super::state::Serializer;
 use super::wrap::wrap;
 
@@ -75,14 +75,7 @@ fn serialize_item<'a>(
             };
             match checkbox {
                 Some(checkbox) if joins_checkbox => {
-                    let mut chunks = collect_chunks(first_child, &mut s.diags);
-                    chunks.insert(
-                        0,
-                        Chunk {
-                            text: checkbox.to_string(),
-                            break_after: false,
-                        },
-                    );
+                    let chunks = collect_chunks_after(checkbox, first_child, &mut s.diags);
                     for line in wrap(&chunks, s.width_budget()) {
                         s.push_line(&line);
                     }
