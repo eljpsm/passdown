@@ -176,8 +176,9 @@ fn walk_inlines<'a>(b: &mut ChunkBuilder, nodes: &[&'a AstNode<'a>], diags: &mut
 }
 
 /// True when the nodes are text that normalization and whitespace splitting
-/// leave empty. Any other inline, a nested emphasis included, renders on its
-/// own and makes them not blank.
+/// leave empty. A soft break counts as such text, so link text that is only
+/// a line break is kept too. Any other inline, a nested emphasis included,
+/// renders on its own and makes them not blank.
 fn is_blank<'a>(nodes: &[&'a AstNode<'a>]) -> bool {
     let mut any_text = false;
     for node in nodes.iter().flat_map(|n| n.descendants()) {
@@ -193,7 +194,8 @@ fn is_blank<'a>(nodes: &[&'a AstNode<'a>]) -> bool {
                 }
                 any_text = true;
             }
-            NodeValue::SoftBreak | NodeValue::LineBreak => {}
+            NodeValue::SoftBreak => any_text = true,
+            NodeValue::LineBreak => {}
             _ => return false,
         }
     }

@@ -22,3 +22,7 @@ stays inline.
 A space at the end of [link text ](https://example.com)renders, so it stays.
 So does a soft break at the end of [link
 ](https://example.com) text, and the space in ![alt ](image.png) and [*em* ](u).
+
+Link text that is only a line break, [
+](https://example.com), and alt text, ![
+](image.png), keep it.
