@@ -100,8 +100,28 @@ fn serialize_item<'a>(
                 serialize_block(s, child);
                 prev = child;
             }
+            // A blank below a lone `[ ]` line already keeps the list loose.
+            if lone_loose_paragraph(item, list) && (checkbox.is_none() || joins_checkbox) {
+                s.push_blank();
+                s.push_line("<!-- -->");
+            }
         }
     }
 
     s.pop_prefix();
+}
+
+/// True for the only item of a loose list when it holds one paragraph.
+/// comrak decides tightness before it takes footnote definitions out of
+/// items, so `- a`, a blank and `[^1]: x` leave this shape. No blank line
+/// is left to keep the list loose, so the paragraph would lose its `<p>` on
+/// reparse. A comment block after it keeps one.
+fn lone_loose_paragraph<'a>(item: &'a AstNode<'a>, list: &NodeList) -> bool {
+    !list.tight
+        && item.previous_sibling().is_none()
+        && item.next_sibling().is_none()
+        && item.first_child().is_some_and(|child| {
+            child.next_sibling().is_none()
+                && matches!(child.data.borrow().value, NodeValue::Paragraph)
+        })
 }
