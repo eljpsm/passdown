@@ -83,7 +83,7 @@ fn looks_like_entity(rest: &[u8]) -> bool {
 
 /// Escape a wrapped line whose first characters would start a block construct
 /// on reparse (list marker, heading, quote, setext underline, fence,
-/// footnote definition, alert marker).
+/// footnote definition, alert marker, table delimiter row).
 /// Emphasis delimiters never trigger this: `*` and `_` in prose are already
 /// escaped by `escape_text_into`, and delimiter runs glue to their word.
 /// Inline HTML is never escaped, since that would change what renders.
@@ -101,6 +101,11 @@ pub fn escape_line_start(line: String) -> String {
         out.push_str(&line[idx..]);
         out
     };
+
+    // Under a line with a pipe, a delimiter row turns both into a table.
+    if matches!(bytes[0], b'-' | b':' | b'|') && is_delimiter_row(&line) {
+        return escape_at(&line, 0);
+    }
 
     match bytes[0] {
         b'>' => return escape_at(&line, 0),
@@ -164,6 +169,21 @@ pub fn escape_line_start(line: String) -> String {
         _ => {}
     }
     line
+}
+
+/// True for a GFM table delimiter row with a pipe: cells of dashes with
+/// optional edge colons, such as `-|-` or `| :--- | ---: |`.
+fn is_delimiter_row(line: &str) -> bool {
+    let row = line.trim_matches([' ', '\t']);
+    let row = row.strip_prefix('|').unwrap_or(row);
+    let row = row.strip_suffix('|').unwrap_or(row);
+    line.contains('|')
+        && row.split('|').all(|cell| {
+            let cell = cell.trim_matches([' ', '\t']);
+            let cell = cell.strip_prefix(':').unwrap_or(cell);
+            let cell = cell.strip_suffix(':').unwrap_or(cell);
+            !cell.is_empty() && cell.bytes().all(|b| b == b'-')
+        })
 }
 
 #[cfg(test)]
@@ -248,5 +268,12 @@ mod tests {
         assert_eq!(escape_line_start("[!Unpin](u)".into()), "[!Unpin](u)");
         assert_eq!(escape_line_start("[![b](i)](u)".into()), "[![b](i)](u)");
         assert_eq!(escape_line_start("[a](u)".into()), "[a](u)");
+        assert_eq!(escape_line_start("-|-".into()), "\\-|-");
+        assert_eq!(escape_line_start("--- | :---:".into()), "\\--- | :---:");
+        assert_eq!(escape_line_start(":-- |".into()), "\\:-- |");
+        assert_eq!(escape_line_start("| --- | --- |".into()), "\\| --- | --- |");
+        assert_eq!(escape_line_start("-|x".into()), "-|x");
+        assert_eq!(escape_line_start(":-:".into()), ":-:");
+        assert_eq!(escape_line_start("| x |".into()), "| x |");
     }
 }
