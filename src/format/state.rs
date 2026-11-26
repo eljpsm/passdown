@@ -93,9 +93,10 @@ impl<'a> Serializer<'a> {
             .sum()
     }
 
-    /// Emit one line of content under the current prefix. Trailing whitespace
-    /// is always trimmed (this is what turns a blank quoted line into a bare
-    /// `>`).
+    /// Emit one line of content under the current prefix. Trailing spaces and
+    /// tabs are always trimmed (this is what turns a blank quoted line into a
+    /// bare `>`). Other whitespace stays: a line of it is not blank to the
+    /// parser, and inside inline HTML it is content.
     pub fn push_line(&mut self, content: &str) {
         // A marker-only line must not hold `- - -`. Spend the markers before
         // the third on a line of their own.
@@ -109,8 +110,7 @@ impl<'a> Serializer<'a> {
         let prefix = self.compose_prefix();
         let mut line = prefix;
         line.push_str(content);
-        let trimmed = line.trim_end();
-        self.out.push_str(trimmed);
+        self.out.push_str(line.trim_end_matches([' ', '\t']));
         self.out.push('\n');
     }
 

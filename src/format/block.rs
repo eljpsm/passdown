@@ -242,7 +242,10 @@ pub fn serialize_block<'a>(s: &mut Serializer<'_>, node: &'a AstNode<'a>) {
             // An ATX heading is one line, so a heading that spans lines stays
             // setext. Only a setext source spans lines, so the level is 1 or
             // 2. Headings never wrap, so the only breaks are the heading's.
-            if chunks.iter().any(|c| c.break_after) {
+            if chunks
+                .iter()
+                .any(|c| c.break_after || c.text.contains('\n'))
+            {
                 for line in wrap(&chunks, usize::MAX) {
                     s.push_line(&line);
                 }

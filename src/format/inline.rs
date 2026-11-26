@@ -1,5 +1,4 @@
 use comrak::nodes::{AstNode, NodeValue};
-use unicode_width::UnicodeWidthStr;
 
 use crate::diagnostics::{DiagKind, Diagnostic};
 
@@ -7,17 +6,12 @@ use super::escape::{escape_entities, escape_info, escape_text_into};
 use super::normalize;
 
 /// An unbreakable unit of wrapped output. Breaks are only allowed between
-/// chunks; `break_after` forces one (hard line break).
+/// chunks; `break_after` forces one (hard line break). The text holds a
+/// newline only where inline HTML spans lines.
 #[derive(Debug, Clone)]
 pub struct Chunk {
     pub text: String,
     pub break_after: bool,
-}
-
-impl Chunk {
-    pub fn width(&self) -> usize {
-        self.text.width()
-    }
 }
 
 /// Accumulates chunks while walking inlines. `glue == true` means the next

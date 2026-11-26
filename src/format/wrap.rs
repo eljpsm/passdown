@@ -1,40 +1,76 @@
+use unicode_width::UnicodeWidthStr;
+
 use super::escape::escape_line_start;
 use super::inline::Chunk;
 
 /// Greedy-fill chunks into lines of at most `budget` display columns. A chunk
 /// that alone exceeds the budget gets its own overlong line, never broken.
 /// Line starts that would open a block construct on reparse are escaped
-/// afterwards (the escape may push a line one character past the budget;
-/// that is accepted).
+/// (the escape may push a line one character past the budget; that is
+/// accepted).
+///
+/// Inline HTML can span lines. Its line breaks are kept, so each of its lines
+/// gets the container prefix. A line that starts inside it was a
+/// continuation line in the source. A backslash there would be HTML content,
+/// so a line that starts with ASCII punctuation or a digit, as every block
+/// opener does, is indented four columns instead. The parser strips that
+/// indent from a continuation line, and an indented line cannot interrupt a
+/// paragraph. The indent counts against the budget.
 pub fn wrap(chunks: &[Chunk], budget: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut current = String::new();
     let mut current_width = 0usize;
+    // Whether `current` starts inside inline HTML.
+    let mut in_html = false;
 
     for chunk in chunks {
-        let width = chunk.width();
+        let (head, rest) = match chunk.text.split_once('\n') {
+            Some((head, rest)) => (head, Some(rest)),
+            None => (chunk.text.as_str(), None),
+        };
+        let width = head.width();
         if current.is_empty() {
-            current = chunk.text.clone();
             current_width = width;
         } else if current_width + 1 + width <= budget {
             current.push(' ');
-            current.push_str(&chunk.text);
             current_width += 1 + width;
         } else {
-            lines.push(current);
-            current = chunk.text.clone();
+            lines.push(finish(std::mem::take(&mut current), in_html));
+            in_html = false;
             current_width = width;
         }
+        current.push_str(head);
+        if let Some(rest) = rest {
+            for part in rest.split('\n') {
+                let next =
+                    if part.starts_with(|c: char| c.is_ascii_punctuation() || c.is_ascii_digit()) {
+                        format!("    {part}")
+                    } else {
+                        part.to_string()
+                    };
+                current_width = next.width();
+                lines.push(finish(std::mem::replace(&mut current, next), in_html));
+                in_html = true;
+            }
+        }
         if chunk.break_after {
-            lines.push(std::mem::take(&mut current));
+            lines.push(finish(std::mem::take(&mut current), in_html));
+            in_html = false;
             current_width = 0;
         }
     }
     if !current.is_empty() {
-        lines.push(current);
+        lines.push(finish(current, in_html));
     }
+    lines
+}
 
-    lines.into_iter().map(escape_line_start).collect()
+fn finish(line: String, in_html: bool) -> String {
+    if in_html {
+        line
+    } else {
+        escape_line_start(line)
+    }
 }
 
 #[cfg(test)]
@@ -75,5 +111,23 @@ mod tests {
     fn wrapped_line_starts_are_escaped() {
         let out = wrap(&chunks(&["xxxxxx", "-", "yyy"]), 6);
         assert_eq!(out, ["xxxxxx", "\\- yyy"]);
+    }
+
+    #[test]
+    fn html_line_breaks_are_kept() {
+        let out = wrap(&chunks(&["aaa", "<b\nc=d>e</b>", "fff", "gg"]), 9);
+        assert_eq!(out, ["aaa <b", "c=d>e</b>", "fff gg"]);
+        let out = wrap(&chunks(&["aaa", "<b\nc>", "ddd", "eee"]), 9);
+        assert_eq!(out, ["aaa <b", "c> ddd", "eee"]);
+    }
+
+    #[test]
+    fn html_continuation_lines_are_indented_not_escaped() {
+        let out = wrap(&chunks(&["a", "<b t=\"x\n2. y\">", "-", "z"]), 80);
+        assert_eq!(out, ["a <b t=\"x", "    2. y\"> - z"]);
+        let out = wrap(&chunks(&["a", "<b t=\"x\n===\">"]), 80);
+        assert_eq!(out, ["a <b t=\"x", "    ===\">"]);
+        let out = wrap(&chunks(&["a", "<b t=\"x\n1\">", "bb", "cc"]), 9);
+        assert_eq!(out, ["a <b t=\"x", "    1\">", "bb cc"]);
     }
 }
