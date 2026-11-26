@@ -18,10 +18,13 @@ pub struct Chunk {
 /// piece of text attaches to the last chunk instead of starting a new one;
 /// spaces (and soft breaks) reset it. `join == true` means the next chunk
 /// joins the last one after a space, so no line break falls between them.
+/// `spaced == true` means whitespace came after the last piece. `glue` alone
+/// cannot say so, since a hard break also resets it.
 pub struct ChunkBuilder {
     chunks: Vec<Chunk>,
     glue: bool,
     join: bool,
+    spaced: bool,
 }
 
 impl ChunkBuilder {
@@ -30,6 +33,7 @@ impl ChunkBuilder {
             chunks: Vec::new(),
             glue: false,
             join: false,
+            spaced: false,
         }
     }
 
@@ -57,10 +61,17 @@ impl ChunkBuilder {
         }
         self.glue = true;
         self.join = false;
+        self.spaced = false;
     }
 
     fn space(&mut self) {
         self.glue = false;
+        self.spaced = true;
+    }
+
+    /// True when whitespace follows the last chunk on the same line.
+    fn spaced_after_last(&self) -> bool {
+        self.spaced && self.chunks.last().is_some_and(|last| !last.break_after)
     }
 
     /// Opening delimiter: attaches to the first word that follows.
@@ -87,9 +98,15 @@ impl ChunkBuilder {
         self.join = first;
     }
 
+    /// The space before a hard break renders, so it is kept.
     fn hard_break(&mut self) {
+        let delim = if self.spaced_after_last() {
+            " \\"
+        } else {
+            "\\"
+        };
         self.glue = true;
-        self.piece("\\");
+        self.piece(delim);
         if let Some(last) = self.chunks.last_mut() {
             last.break_after = true;
         }

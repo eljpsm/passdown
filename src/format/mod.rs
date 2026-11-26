@@ -259,6 +259,13 @@ mod tests {
     }
 
     #[test]
+    fn space_before_a_backslash_break_is_kept() {
+        assert_eq!(format_document("a \\\nb\n").output, "a \\\nb\n");
+        assert_eq!(format_document("a\\\nb\n").output, "a\\\nb\n");
+        assert_eq!(format_document("a\n\\\nb\n").output, "a \\\nb\n");
+    }
+
+    #[test]
     fn dollar_amounts_stay_prose() {
         let input = "costs $5 and $10 today\n";
         assert_eq!(format_document(input).output, input);
