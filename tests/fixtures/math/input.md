@@ -22,3 +22,10 @@ Display math mid-paragraph like $$e^{i\pi} + 1 = 0$$ stays inline.
 | Formula   | Value |
 | --------- | ----- |
 | $x_i^2$   | four  |
+
+Math written across lines keeps its line breaks, since a TeX comment runs to
+the end of its line: $$
+a % c
+b
+$$ and $x +
+y$.

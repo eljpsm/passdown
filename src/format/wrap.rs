@@ -9,9 +9,9 @@ use super::inline::Chunk;
 /// (the escape may push a line one character past the budget; that is
 /// accepted).
 ///
-/// Inline HTML can span lines. Its line breaks are kept, so each of its lines
-/// gets the container prefix. A line that starts inside it was a
-/// continuation line in the source. A backslash there would be HTML content,
+/// Inline HTML and math can span lines. Their line breaks are kept, so each
+/// of their lines gets the container prefix. A line that starts inside one
+/// was a continuation line in the source. A backslash there would be content,
 /// so a line that starts with ASCII punctuation or a digit, as every block
 /// opener does, is indented four columns instead. The parser strips that
 /// indent from a continuation line, and an indented line cannot interrupt a
@@ -20,8 +20,8 @@ pub fn wrap(chunks: &[Chunk], budget: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut current = String::new();
     let mut current_width = 0usize;
-    // Whether `current` starts inside inline HTML.
-    let mut in_html = false;
+    // Whether `current` starts inside inline HTML or math.
+    let mut in_span = false;
 
     for chunk in chunks {
         let (head, rest) = match chunk.text.split_once('\n') {
@@ -35,8 +35,8 @@ pub fn wrap(chunks: &[Chunk], budget: usize) -> Vec<String> {
             current.push(' ');
             current_width += 1 + width;
         } else {
-            lines.push(finish(std::mem::take(&mut current), in_html));
-            in_html = false;
+            lines.push(finish(std::mem::take(&mut current), in_span));
+            in_span = false;
             current_width = width;
         }
         current.push_str(head);
@@ -49,24 +49,24 @@ pub fn wrap(chunks: &[Chunk], budget: usize) -> Vec<String> {
                         part.to_string()
                     };
                 current_width = next.width();
-                lines.push(finish(std::mem::replace(&mut current, next), in_html));
-                in_html = true;
+                lines.push(finish(std::mem::replace(&mut current, next), in_span));
+                in_span = true;
             }
         }
         if chunk.break_after {
-            lines.push(finish(std::mem::take(&mut current), in_html));
-            in_html = false;
+            lines.push(finish(std::mem::take(&mut current), in_span));
+            in_span = false;
             current_width = 0;
         }
     }
     if !current.is_empty() {
-        lines.push(finish(current, in_html));
+        lines.push(finish(current, in_span));
     }
     lines
 }
 
-fn finish(line: String, in_html: bool) -> String {
-    if in_html {
+fn finish(line: String, in_span: bool) -> String {
+    if in_span {
         line
     } else {
         escape_line_start(line)

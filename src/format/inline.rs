@@ -7,7 +7,7 @@ use super::normalize;
 
 /// An unbreakable unit of wrapped output. Breaks are only allowed between
 /// chunks; `break_after` forces one (hard line break). The text holds a
-/// newline only where inline HTML spans lines.
+/// newline only where inline HTML or math spans lines.
 #[derive(Debug, Clone)]
 pub struct Chunk {
     pub text: String,
@@ -493,10 +493,9 @@ pub fn code_span(literal: &str) -> String {
 }
 
 /// A math span, verbatim inside its dollar delimiters. Math is never
-/// escaped or punctuation-normalized; newlines flatten to spaces so the
-/// span stays one unbreakable chunk.
+/// escaped or punctuation-normalized. It keeps its line breaks, as inline
+/// HTML does (see `wrap`): a TeX `%` comment runs to the end of its line.
 pub fn math_span(literal: &str, display: bool) -> String {
-    let literal = literal.replace('\n', " ");
     let delim = if display { "$$" } else { "$" };
     format!("{delim}{literal}{delim}")
 }
@@ -559,7 +558,7 @@ mod tests {
     fn math_span_forms() {
         assert_eq!(math_span("x_i + y", false), "$x_i + y$");
         assert_eq!(math_span("a + b", true), "$$a + b$$");
-        assert_eq!(math_span("a\n+ b", false), "$a + b$");
+        assert_eq!(math_span("a %c\n+ b", false), "$a %c\n+ b$");
     }
 
     #[test]
