@@ -4,18 +4,18 @@
 //! 1. `format(input) == expected`
 //! 2. idempotency: `format(expected) == expected`
 //! 3. HTML equivalence: input and expected render the same, as
-//!    `verify::html` defines it
+//!    `render::html` defines it
 //!
-//! The last two are checked without the runtime check, which would pass
-//! them trivially. A case the runtime check rejects fails, unless its name
-//! starts with `fallback`. Such a case holds input passdown cannot format
-//! yet, and fails once it can.
+//! The last two use `format`, not `format_document`, whose check would pass
+//! them trivially. A case the check rejects fails, unless its name starts
+//! with `fallback`. Such a case holds input passdown cannot format yet, and
+//! fails once it can.
 //!
 //! Bless expected files with: `PASSDOWN_BLESS=1 cargo test`
 
 use std::path::{Path, PathBuf};
 
-use super::{clean_input, format_document, format_unchecked, verify};
+use super::{clean_input, format, format_document, render};
 use crate::diagnostics::DiagKind;
 
 #[test]
@@ -53,7 +53,7 @@ fn fixtures() {
                 failures.push(format!(
                     "{name}: LEFT UNCHANGED: {:?}\n--- rejected output ---\n{}",
                     left.kind,
-                    format_unchecked(&input).output
+                    format(&clean_input(&input)).output
                 ));
                 continue;
             }
@@ -102,7 +102,7 @@ fn fixtures() {
             continue;
         }
 
-        let again = format_unchecked(&expected);
+        let again = format(&expected);
         if again.output != expected {
             failures.push(format!(
                 "{name}: NOT IDEMPOTENT\n--- second pass ---\n{}\n--- first pass ---\n{}",
@@ -110,8 +110,8 @@ fn fixtures() {
             ));
         }
 
-        let html_in = verify::html_of(&clean_input(&input));
-        let html_out = verify::html_of(&expected);
+        let html_in = render::html(&clean_input(&input));
+        let html_out = render::html(&expected);
         if html_in != html_out {
             failures.push(format!(
                 "{name}: HTML MEANING CHANGED\n--- input html ---\n{html_in}\n--- output html ---\n{html_out}"

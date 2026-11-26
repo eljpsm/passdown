@@ -3,7 +3,8 @@
 //! disable directives can be reproduced verbatim via sourcepos. See
 //! `state::Serializer` for the prefix stack and `inline::Chunk` with
 //! `wrap::wrap` for wrapping, the two invariants everything else hangs on.
-//! `verify` rejects output that would render differently or not be stable.
+//! `format` is the serializer alone. `format_document` verifies its output:
+//! it must render the same (`render::html`) and format to itself.
 
 mod block;
 mod code;
@@ -12,9 +13,9 @@ mod escape;
 mod inline;
 mod list;
 mod normalize;
+mod render;
 mod state;
 mod table;
-mod verify;
 mod wrap;
 
 #[cfg(test)]
@@ -62,29 +63,59 @@ fn comrak_options(input: &str) -> Options<'static> {
 ///
 /// The serializer avoids reparse hazards by hand, case by case, so a gap
 /// would change the page in silence. Output that differs from the input is
-/// checked instead: it must render the same and format to itself. Output
-/// that fails is dropped, and the input comes back unchanged with an error.
+/// verified instead. Output that fails is dropped, and the input comes back
+/// as written (BOM and CRLF too) with an error.
+///
+/// Verifying parses the input once more and the output twice, so a file
+/// that changes takes about 3.5 times as long. A formatted file is not
+/// verified and costs nothing extra.
+///
+/// black has the same shape: `format_file_contents` runs the formatter, then
+/// `check_stability_and_equivalence`
+/// (<https://github.com/psf/black/blob/main/src/black/__init__.py>).
+/// rustfmt likewise keeps the source and reports an error where formatting
+/// would lose a comment (`ErrorKind::LostComment` in
+/// <https://github.com/rust-lang/rustfmt/blob/main/src/lib.rs>).
 pub(crate) fn format_document(input: &str) -> FormatResult {
-    let cleaned = clean_input(input);
-    let (first, before) = {
-        let arena = Arena::new();
-        let (root, result) = format_tree(&arena, &cleaned);
-        if result.output == *cleaned {
-            return result;
-        }
-        (result, verify::html(root, &cleaned))
-    };
-    match verify::check(&before, &first.output) {
-        None => first,
-        Some(kind) => left_unchanged(input, first.diagnostics, kind),
+    let text = clean_input(input);
+    let result = format(&text);
+    // `format` is deterministic, so output equal to its input renders the
+    // same and formats to itself. Cleaning alone needs no verifying.
+    if result.output == *text {
+        return result;
+    }
+    match verify(&text, &result.output) {
+        Ok(()) => result,
+        Err(kind) => left_unchanged(input, result.diagnostics, kind),
     }
 }
 
-/// `format_document` without the check, so tests can see what it rejects.
-#[cfg(test)]
-fn format_unchecked(input: &str) -> FormatResult {
+/// Format cleaned `text` with the serializer alone, unverified. Tests use it
+/// to see the output `format_document` rejects.
+fn format(text: &str) -> FormatResult {
     let arena = Arena::new();
-    format_tree(&arena, &clean_input(input)).1
+    let root = parse(&arena, text);
+    let mut serializer = Serializer::new(text.lines().collect());
+    directives::serialize_document(&mut serializer, root);
+    let diagnostics = std::mem::take(&mut serializer.diags);
+    FormatResult {
+        output: serializer.finish(),
+        diagnostics,
+    }
+}
+
+/// Ok when `output`, formatted from cleaned `text`, is safe to write: it
+/// renders the same and formats to itself. Rendering is checked first.
+/// Output that renders differently is often unstable too, and the rendering
+/// is the cause.
+fn verify(text: &str, output: &str) -> Result<(), DiagKind> {
+    if render::html(text) != render::html(output) {
+        return Err(DiagKind::ChangesRendering);
+    }
+    if format(output).output != output {
+        return Err(DiagKind::Unstable);
+    }
+    Ok(())
 }
 
 /// The input as written, with `kind` and the errors found in it. Notes
@@ -104,20 +135,11 @@ fn left_unchanged(input: &str, diagnostics: Vec<Diagnostic>, kind: DiagKind) -> 
     }
 }
 
-/// Parse and format cleaned text, returning the tree with the result. The
-/// serializer only reads the tree, so it can still be rendered.
-fn format_tree<'a>(arena: &'a Arena<'a>, text: &str) -> (&'a AstNode<'a>, FormatResult) {
+/// The tree of cleaned `text`, as both the serializer and `render` see it.
+fn parse<'a>(arena: &'a Arena<'a>, text: &str) -> &'a AstNode<'a> {
     let root = parse_document(arena, text, &comrak_options(text));
-    let source_lines: Vec<&str> = text.lines().collect();
-    restore_footnote_labels(root, &source_lines);
-    let mut serializer = Serializer::new(source_lines);
-    directives::serialize_document(&mut serializer, root);
-    let diagnostics = std::mem::take(&mut serializer.diags);
-    let result = FormatResult {
-        output: serializer.finish(),
-        diagnostics,
-    };
-    (root, result)
+    restore_footnote_labels(root, &text.lines().collect::<Vec<_>>());
+    root
 }
 
 /// comrak turns Unicode whitespace in a footnote label into ASCII spaces,
@@ -322,7 +344,7 @@ mod tests {
             "x \\![a](b) y\n",
             "999999999. a\n999999999. b\n",
         ] {
-            assert_ne!(format_unchecked(input).output, input);
+            assert_ne!(format(&clean_input(input)).output, input);
             let result = format_document(input);
             assert_eq!(result.output, input);
             assert!(matches!(
@@ -332,6 +354,13 @@ mod tests {
         }
         let crlf = "\u{feff}use **.*jpg**\r\n\r\nmore  text\r\n";
         assert_eq!(format_document(crlf).output, crlf);
+    }
+
+    #[test]
+    fn verify_names_the_failure() {
+        assert_eq!(verify("a b\n", "a  b\n"), Err(DiagKind::Unstable));
+        assert_eq!(verify("a\n", "*a*\n"), Err(DiagKind::ChangesRendering));
+        assert_eq!(verify("a  b\n", "a b\n"), Ok(()));
     }
 
     #[test]

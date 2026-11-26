@@ -1,13 +1,30 @@
-//! The one definition of "renders the same": the HTML of a tree, with the
-//! punctuation rule applied to its text and whitespace a browser ignores
-//! collapsed.
+//! The one definition of "renders the same", used by `verify` and the
+//! fixture harness. It parses its own tree and never runs the serializer.
+//!
+//! Both sides go through the same masks, so the changes the style intends
+//! compare equal:
+//!
+//! - the punctuation table, applied to every text node
+//! - the `<!-- -->` separators the formatter adds, dropped
+//! - whitespace outside `<pre>`, collapsed to one space, and dropped next to
+//!   a block tag
+//!
+//! A new style rule that changes the HTML adds its mask here. A mask may be
+//! stricter than a browser, which leaves a file unchanged for nothing. It
+//! must never be looser, which lets a real change through. Known gaps: the
+//! punctuation mask also reaches disabled regions, a `<!-- -->` the user
+//! wrote is dropped too, and whitespace in raw `<textarea>`, `<script>` and
+//! `<style>` is collapsed.
+//!
+//! Prior art: Prettier masks its trees with `massageAST`
+//! (<https://github.com/prettier/prettier/blob/main/src/main/massage-ast.js>),
+//! and mdformat compares normalized HTML in `is_md_equal`
+//! (<https://github.com/hukkin/mdformat/blob/master/src/mdformat/_util.py>).
 
-use comrak::nodes::{AstNode, NodeValue};
+use comrak::Arena;
+use comrak::nodes::NodeValue;
 
-use crate::diagnostics::DiagKind;
-
-use super::comrak_options;
-use super::normalize;
+use super::{comrak_options, normalize, parse};
 
 /// HTML whitespace. Unicode spaces such as NBSP render, so they are content.
 const SPACE: [char; 5] = [' ', '\t', '\n', '\x0c', '\r'];
@@ -20,12 +37,13 @@ const BLOCK_TAGS: &[&str] = &[
     "section", "table", "tbody", "td", "th", "thead", "tr", "ul",
 ];
 
-/// The normalized HTML of `root`, parsed from `text`. The punctuation rule
-/// is applied to the tree's text first, so its intended changes compare
-/// equal. Applying it to the HTML instead would also reach code and raw HTML,
-/// and comrak escapes a straight `"` but not a curly one. This rewrites the
-/// tree's text, so it runs after the tree is serialized.
-pub(super) fn html<'a>(root: &'a AstNode<'a>, text: &str) -> String {
+/// The normalized HTML of cleaned `text`. The punctuation rule is applied
+/// to the tree's text first, so its intended changes compare equal.
+/// Applying it to the HTML instead would also reach code and raw HTML, and
+/// comrak escapes a straight `"` but not a curly one.
+pub(super) fn html(text: &str) -> String {
+    let arena = Arena::new();
+    let root = parse(&arena, text);
     for node in root.descendants() {
         if let NodeValue::Text(literal) = &mut node.data.borrow_mut().value
             && !literal.is_ascii()
@@ -40,28 +58,6 @@ pub(super) fn html<'a>(root: &'a AstNode<'a>, text: &str) -> String {
     let mut out = String::new();
     comrak::format_html(root, &options, &mut out).expect("writing to a String cannot fail");
     normalize_html(&out)
-}
-
-/// Why `output`, formatted from a file that renders as `before`, must not
-/// be written, if it must not.
-pub(super) fn check(before: &str, output: &str) -> Option<DiagKind> {
-    let arena = comrak::Arena::new();
-    let (root, again) = super::format_tree(&arena, output);
-    if html(root, output) != before {
-        Some(DiagKind::ChangesRendering)
-    } else if again.output != output {
-        Some(DiagKind::Unstable)
-    } else {
-        None
-    }
-}
-
-/// The normalized HTML of `text`, for tests.
-#[cfg(test)]
-pub(super) fn html_of(text: &str) -> String {
-    let arena = comrak::Arena::new();
-    let (root, _) = super::format_tree(&arena, text);
-    html(root, text)
 }
 
 /// Strip the formatter's `<!-- -->` separators and collapse whitespace
@@ -142,7 +138,7 @@ mod tests {
     use super::*;
 
     fn same(a: &str, b: &str) -> bool {
-        html_of(a) == html_of(b)
+        html(a) == html(b)
     }
 
     #[test]
@@ -166,16 +162,6 @@ mod tests {
         assert!(!same("<pre>a  b</pre>\n", "<pre>a b</pre>\n"));
         assert!(!same("<pre>a\u{a0}b</pre>\n", "<pre>a b</pre>\n"));
         assert!(!same("`a\u{a0}b`\n", "`a b`\n"));
-    }
-
-    #[test]
-    fn check_names_the_failure() {
-        assert_eq!(check(&html_of("a b\n"), "a  b\n"), Some(DiagKind::Unstable));
-        assert_eq!(
-            check(&html_of("a\n"), "*a*\n"),
-            Some(DiagKind::ChangesRendering)
-        );
-        assert_eq!(check(&html_of("a  b\n"), "a b\n"), None);
     }
 
     #[test]
