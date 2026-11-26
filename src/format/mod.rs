@@ -233,6 +233,21 @@ mod tests {
     }
 
     #[test]
+    fn emphasis_filling_a_star_parent_uses_underscores() {
+        let out = |input: &str| format_document(input).output;
+        assert_eq!(out("__*a*__\n"), "**_a_**\n");
+        assert_eq!(out("_*a*_\n"), "*_a_*\n");
+        assert_eq!(out("_*_a_*_\n"), "*_*a*_*\n");
+        assert_eq!(out("_**a**_\n"), "***a***\n");
+        assert_eq!(out("**_a_ b**\n"), "***a* b**\n");
+        // A strong at the edge, or a parent exposed to an outer run, keeps
+        // `*`. The HTML still differs, but the output is stable.
+        for input in ["**___.___**\n", "**_**a**_**\n", "__~~**_a_**~~__\n"] {
+            assert_eq!(out(&out(input)), out(input));
+        }
+    }
+
+    #[test]
     fn dollar_amounts_stay_prose() {
         let input = "costs $5 and $10 today\n";
         assert_eq!(format_document(input).output, input);

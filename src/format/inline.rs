@@ -243,9 +243,10 @@ fn walk<'a>(b: &mut ChunkBuilder, node: &'a AstNode<'a>, diags: &mut Vec<Diagnos
         NodeValue::LineBreak => b.hard_break(),
         NodeValue::Code(code) => b.piece(&code_span(&code.literal)),
         NodeValue::Emph(_) => {
-            b.open("*");
+            let delim = emph_delim(node);
+            b.open(delim);
             walk_inlines(b, &node.children().collect::<Vec<_>>(), diags);
-            b.close("*");
+            b.close(delim);
         }
         NodeValue::Strong(_) => {
             b.open("**");
@@ -319,6 +320,69 @@ fn opens_html_block(html: &str) -> bool {
     let is = |tags: &[&str]| tags.iter().any(|t| t.eq_ignore_ascii_case(name));
     let ends = after.is_empty() || after.starts_with([' ', '\t', '\n', '\r', '\x0b', '\x0c', '>']);
     (ends && !closing && is(RAW_TAGS)) || ((ends || after.starts_with("/>")) && is(BLOCK_TAGS))
+}
+
+/// `*`, or `_` when the emphasis is all of a parent written with `*`. Its
+/// runs would merge with the parent's: `***a***` reads as emphasis around
+/// strong, and `**a**` as strong.
+///
+/// `_` is punctuation, so the parent's delimiters then border punctuation on
+/// their inner side. Where they also border it outside, under another `*`
+/// run, they could pair with that run's. Those keep `*`, as does emphasis
+/// with a strong at its edge, whose `**` would sit between `_` and the text.
+fn emph_delim<'a>(node: &'a AstNode<'a>) -> &'static str {
+    let Some(parent) = node.parent() else {
+        return "*";
+    };
+    let sole = node.previous_sibling().is_none() && node.next_sibling().is_none();
+    let is_strong = |n: Option<&'a AstNode<'a>>| {
+        n.is_some_and(|n| matches!(n.data.borrow().value, NodeValue::Strong(_)))
+    };
+    let edge_strong = is_strong(node.first_child()) || is_strong(node.last_child());
+    let exposed = parent.ancestors().skip(1).any(star_run)
+        && !(bare_side(parent, true) && bare_side(parent, false));
+    if sole && star_run(parent) && !edge_strong && !exposed {
+        "_"
+    } else {
+        "*"
+    }
+}
+
+/// True for a node written with `*` delimiters.
+fn star_run<'a>(node: &'a AstNode<'a>) -> bool {
+    match node.data.borrow().value {
+        NodeValue::Strong(_) => true,
+        NodeValue::Emph(_) => emph_delim(node) == "*",
+        _ => false,
+    }
+}
+
+/// True when the output next to `node`, before or after it, is not
+/// punctuation from another construct. A block edge or the same `*` run
+/// counts as bare.
+fn bare_side<'a>(node: &'a AstNode<'a>, before: bool) -> bool {
+    let sibling = if before {
+        node.previous_sibling()
+    } else {
+        node.next_sibling()
+    };
+    let Some(sibling) = sibling else {
+        return node
+            .parent()
+            .is_some_and(|parent| star_run(parent) || parent.data.borrow().value.block());
+    };
+    match &sibling.data.borrow().value {
+        NodeValue::Text(text) => {
+            let edge = if before {
+                text.chars().next_back()
+            } else {
+                text.chars().next()
+            };
+            edge.is_some_and(|c| !c.is_ascii_punctuation())
+        }
+        NodeValue::SoftBreak | NodeValue::LineBreak => true,
+        _ => false,
+    }
 }
 
 /// Split a text run into word chunks. Edge whitespace matters: it breaks the
