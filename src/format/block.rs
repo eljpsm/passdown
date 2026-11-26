@@ -69,6 +69,12 @@ fn definition_ends_in_open_html<'a>(node: &'a AstNode<'a>) -> bool {
     matches!(node.data.borrow().value, NodeValue::FootnoteDefinition(_)) && ends_in_open_html(node)
 }
 
+/// True for an HTML block whose end condition never came. At the top level
+/// it runs to the end of the file. A container's end closes one inside it.
+pub fn is_open_html<'a>(node: &'a AstNode<'a>) -> bool {
+    matches!(node.data.borrow().value, NodeValue::HtmlBlock(_)) && ends_in_open_html(node)
+}
+
 /// True when the block's last block is an HTML block whose end condition
 /// (`</pre>`, `-->` and so on) never came.
 fn ends_in_open_html<'a>(node: &'a AstNode<'a>) -> bool {

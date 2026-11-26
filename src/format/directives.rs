@@ -1,6 +1,6 @@
 use comrak::nodes::{AstNode, NodeValue};
 
-use super::block::{separate, serialize_block};
+use super::block::{is_open_html, separate, serialize_block};
 use super::state::Serializer;
 use super::{fold_label, footnote_labels};
 
@@ -37,11 +37,11 @@ fn directive_of<'a>(node: &'a AstNode<'a>) -> Option<Directive> {
 /// An unmatched `passdown-disable` runs to end of file.
 ///
 /// comrak moves footnote definitions to the end of the document. They are
-/// held back to the end of the formatted part, so a disabled region that
-/// runs to the end of the file does not swallow them. One whose source is
-/// in a disabled region is already written there. One whose label a later
-/// disabled region also defines goes before that region instead, as the
-/// first definition of a label wins.
+/// held back to the end of the formatted part, so a disabled region or an
+/// unclosed HTML block that runs to the end of the file does not swallow
+/// them. One whose source is in a disabled region is already written there.
+/// One whose label a later disabled region also defines goes before that
+/// region instead, as the first definition of a label wins.
 pub fn serialize_document<'a>(s: &mut Serializer<'_>, root: &'a AstNode<'a>) {
     let (children, mut definitions) = split_moved_definitions(root);
     let total_lines = s.source_lines.len();
@@ -88,6 +88,10 @@ pub fn serialize_document<'a>(s: &mut Serializer<'_>, root: &'a AstNode<'a>) {
             // A stray enable (or none pending) is an ordinary HTML comment.
             // Serialize it as a normal block.
             _ => {
+                if is_open_html(child) {
+                    prev = write_definitions(s, prev, &definitions, &verbatim);
+                    definitions.clear();
+                }
                 if let Some(prev) = prev {
                     separate(s, prev, child, false);
                 }

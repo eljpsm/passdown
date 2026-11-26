@@ -248,6 +248,17 @@ mod tests {
     }
 
     #[test]
+    fn footnotes_go_before_unclosed_html() {
+        for open in ["<pre>", "<!--", "<?", "<!a", "<![CDATA["] {
+            let input = format!("Text[^1].\n\n[^1]: Note.\n\n{open}\n");
+            assert_eq!(format_document(&input).output, input);
+        }
+        let closed = "Text[^1].\n\n[^1]: Note.\n\n<!a>\n";
+        let expected = "Text[^1].\n\n<!a>\n\n[^1]: Note.\n";
+        assert_eq!(format_document(closed).output, expected);
+    }
+
+    #[test]
     fn dollar_amounts_stay_prose() {
         let input = "costs $5 and $10 today\n";
         assert_eq!(format_document(input).output, input);
