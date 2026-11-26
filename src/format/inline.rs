@@ -85,6 +85,17 @@ impl ChunkBuilder {
         self.piece(delim);
     }
 
+    /// Closing `](...)`. Link text can end in a space, which renders, so it
+    /// is kept. It is not a wrap point, so `](` never starts a line.
+    /// Emphasis cannot end in whitespace, so `close` has no such case.
+    fn close_link(&mut self, delim: &str) {
+        if self.spaced_after_last() {
+            self.close(&format!(" {delim}"));
+        } else {
+            self.close(delim);
+        }
+    }
+
     /// Inline HTML. A line that starts with it can open an HTML block on
     /// reparse, and escaping the `<` would change what renders, so the line
     /// must not break there. Mid-paragraph only block tags, comments and the
@@ -278,13 +289,13 @@ fn walk<'a>(b: &mut ChunkBuilder, node: &'a AstNode<'a>, diags: &mut Vec<Diagnos
             } else {
                 b.open("[");
                 walk_inlines(b, &node.children().collect::<Vec<_>>(), diags);
-                b.close(&format!("]({})", destination(&link.url, &link.title)));
+                b.close_link(&format!("]({})", destination(&link.url, &link.title)));
             }
         }
         NodeValue::Image(link) => {
             b.open("![");
             walk_inlines(b, &node.children().collect::<Vec<_>>(), diags);
-            b.close(&format!("]({})", destination(&link.url, &link.title)));
+            b.close_link(&format!("]({})", destination(&link.url, &link.title)));
         }
         NodeValue::Math(math) => b.piece(&math_span(&math.literal, math.display_math)),
         NodeValue::FootnoteReference(footnote) => {

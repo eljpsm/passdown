@@ -17,3 +17,7 @@ A [link with **styled** text](https://example.com/styled) keeps its inline form.
 
 A [`code`](https://example.com/code) link whose only text is a code span also
 stays inline.
+
+A space at the end of [link text ](https://example.com)renders, so it stays. So
+does a soft break at the end of [link ](https://example.com) text, and the space
+in ![alt ](image.png) and [*em* ](u).

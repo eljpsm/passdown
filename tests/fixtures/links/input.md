@@ -18,3 +18,7 @@ stays inline.
 
 [ref]: https://example.com/ref
 [collapsed one]: https://example.com/collapsed
+
+A space at the end of [link text ](https://example.com)renders, so it stays.
+So does a soft break at the end of [link
+](https://example.com) text, and the space in ![alt ](image.png) and [*em* ](u).
