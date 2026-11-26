@@ -13,6 +13,8 @@ mod list;
 mod normalize;
 mod state;
 mod table;
+#[cfg(test)]
+mod verify;
 mod wrap;
 
 #[cfg(test)]
@@ -59,18 +61,24 @@ fn comrak_options(input: &str) -> Options<'static> {
 /// always yields the same output. Formatting its own output is a no-op.
 /// The fixture harness asserts both.
 pub(crate) fn format_document(input: &str) -> FormatResult {
-    let cleaned = clean_input(input);
     let arena = Arena::new();
-    let root = parse_document(&arena, &cleaned, &comrak_options(&cleaned));
-    let source_lines: Vec<&str> = cleaned.lines().collect();
+    format_tree(&arena, &clean_input(input)).1
+}
+
+/// Parse and format cleaned text, returning the tree with the result. The
+/// serializer only reads the tree, so it can still be rendered.
+fn format_tree<'a>(arena: &'a Arena<'a>, text: &str) -> (&'a AstNode<'a>, FormatResult) {
+    let root = parse_document(arena, text, &comrak_options(text));
+    let source_lines: Vec<&str> = text.lines().collect();
     restore_footnote_labels(root, &source_lines);
     let mut serializer = Serializer::new(source_lines);
     directives::serialize_document(&mut serializer, root);
     let diagnostics = std::mem::take(&mut serializer.diags);
-    FormatResult {
+    let result = FormatResult {
         output: serializer.finish(),
         diagnostics,
-    }
+    };
+    (root, result)
 }
 
 /// comrak turns Unicode whitespace in a footnote label into ASCII spaces,

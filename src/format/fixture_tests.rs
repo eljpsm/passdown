@@ -3,17 +3,14 @@
 //!
 //! 1. `format(input) == expected`
 //! 2. idempotency: `format(expected) == expected`
-//! 3. HTML equivalence: input and expected render to the same HTML
-//!    (whitespace-normalized outside `<pre>`), unless the case opts out with
-//!    a `no-html-check` marker file (punctuation normalization changes text
-//!    content on purpose, and comrak renders an unused duplicate footnote
-//!    definition where it is written).
+//! 3. HTML equivalence: input and expected render the same, as
+//!    `verify::html` defines it
 //!
 //! Bless expected files with: `PASSDOWN_BLESS=1 cargo test`
 
 use std::path::{Path, PathBuf};
 
-use super::{comrak_options, format_document};
+use super::{clean_input, format_document, verify};
 
 #[test]
 fn fixtures() {
@@ -80,14 +77,12 @@ fn fixtures() {
             ));
         }
 
-        if !case.join("no-html-check").exists() {
-            let html_in = normalize_html(&render_html(&input));
-            let html_out = normalize_html(&render_html(&expected));
-            if html_in != html_out {
-                failures.push(format!(
-                    "{name}: HTML MEANING CHANGED\n--- input html ---\n{html_in}\n--- output html ---\n{html_out}"
-                ));
-            }
+        let html_in = verify::html_of(&clean_input(&input));
+        let html_out = verify::html_of(&expected);
+        if html_in != html_out {
+            failures.push(format!(
+                "{name}: HTML MEANING CHANGED\n--- input html ---\n{html_in}\n--- output html ---\n{html_out}"
+            ));
         }
     }
 
@@ -100,45 +95,7 @@ fn fixtures() {
     }
 }
 
-fn render_html(input: &str) -> String {
-    let mut options = comrak_options(input);
-    options.render.r#unsafe = true;
-    comrak::markdown_to_html(input, &options)
-}
-
 fn read(path: &Path) -> String {
     std::fs::read_to_string(path)
         .unwrap_or_else(|error| panic!("failed to read {}: {error}", path.display()))
-}
-
-/// Collapse whitespace runs to single spaces, but leave `<pre>...</pre>`
-/// content untouched (whitespace there is significant). The formatter's own
-/// `<!-- -->` list separator is semantically inert; strip it before comparing.
-fn normalize_html(html: &str) -> String {
-    let html = html.replace("<!-- -->", "");
-    let html = html.as_str();
-    let mut out = String::new();
-    let mut rest = html;
-    while let Some(start) = rest.find("<pre") {
-        collapse_into(&mut out, &rest[..start]);
-        let end = rest[start..]
-            .find("</pre>")
-            .map(|index| start + index + "</pre>".len())
-            .unwrap_or(rest.len());
-        out.push_str(&rest[start..end]);
-        rest = &rest[end..];
-    }
-    collapse_into(&mut out, rest);
-    out.trim().to_string()
-}
-
-fn collapse_into(out: &mut String, segment: &str) {
-    let mut first = true;
-    for word in segment.split_whitespace() {
-        if !first {
-            out.push(' ');
-        }
-        out.push_str(word);
-        first = false;
-    }
 }
