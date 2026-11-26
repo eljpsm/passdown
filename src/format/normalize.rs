@@ -6,9 +6,9 @@
 /// character is fine as-is.
 pub fn replacement(ch: char) -> Option<&'static str> {
     match ch {
-        // double quotes: “ ” „ ‟
+        // left, right, low-9 and reversed double quotes
         '\u{201C}' | '\u{201D}' | '\u{201E}' | '\u{201F}' => Some("\""),
-        // single quotes / apostrophes: ‘ ’ ‚ ‛
+        // left, right, low-9 and reversed single quotes
         '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}' => Some("'"),
         // ellipsis
         '\u{2026}' => Some("..."),
@@ -16,10 +16,19 @@ pub fn replacement(ch: char) -> Option<&'static str> {
         '\u{2014}' | '\u{2015}' => Some("--"),
         // en dash, hyphen, non-breaking hyphen, minus sign
         '\u{2013}' | '\u{2010}' | '\u{2011}' | '\u{2212}' => Some("-"),
-        // NBSP, en/em/thin space family, narrow NBSP, ideographic space
-        '\u{00A0}' | '\u{2000}'..='\u{200A}' | '\u{202F}' | '\u{3000}' => Some(" "),
         // soft hyphen, zero-width space, zero-width no-break space
         '\u{00AD}' | '\u{200B}' | '\u{FEFF}' => Some(""),
+        // All non-ASCII Unicode whitespace. Wrapping splits words on it, so it
+        // becomes a space anyway. Listing it here reports each one.
+        '\u{0085}'
+        | '\u{00A0}'
+        | '\u{1680}'
+        | '\u{2000}'..='\u{200A}'
+        | '\u{2028}'
+        | '\u{2029}'
+        | '\u{202F}'
+        | '\u{205F}'
+        | '\u{3000}' => Some(" "),
         _ => None,
     }
 }
@@ -81,5 +90,15 @@ mod tests {
     fn removals() {
         let (out, _) = normalize("soft\u{00AD}hyphen zero\u{200B}width");
         assert_eq!(out, "softhyphen zerowidth");
+    }
+
+    #[test]
+    fn all_unicode_whitespace_becomes_a_space() {
+        let (out, occ) = normalize("a\u{3000}b\u{205F}c\u{2028}d\u{1680}e\u{0085}f\tg");
+        assert_eq!(out, "a b c d e f\tg");
+        assert_eq!(occ.len(), 5);
+        for ch in (0x80..=0x10FFFF).filter_map(char::from_u32) {
+            assert_eq!(replacement(ch) == Some(" "), ch.is_whitespace(), "{ch:?}");
+        }
     }
 }
