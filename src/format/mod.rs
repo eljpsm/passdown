@@ -3,6 +3,7 @@
 //! disable directives can be reproduced verbatim via sourcepos. See
 //! `state::Serializer` for the prefix stack and `inline::Chunk` with
 //! `wrap::wrap` for wrapping, the two invariants everything else hangs on.
+//! `verify` rejects output that would render differently or not be stable.
 
 mod block;
 mod code;
@@ -13,7 +14,6 @@ mod list;
 mod normalize;
 mod state;
 mod table;
-#[cfg(test)]
 mod verify;
 mod wrap;
 
@@ -26,7 +26,7 @@ use std::collections::HashMap;
 use comrak::nodes::{AstNode, NodeValue};
 use comrak::{Arena, Options, parse_document};
 
-use crate::diagnostics::Diagnostic;
+use crate::diagnostics::{DiagKind, Diagnostic, Severity};
 use state::Serializer;
 
 /// Formatted output plus diagnostics located against the input.
@@ -58,11 +58,50 @@ fn comrak_options(input: &str) -> Options<'static> {
 }
 
 /// Format one Markdown document. Pure and deterministic: the same input
-/// always yields the same output. Formatting its own output is a no-op.
-/// The fixture harness asserts both.
+/// always yields the same output.
+///
+/// The serializer avoids reparse hazards by hand, case by case, so a gap
+/// would change the page in silence. Output that differs from the input is
+/// checked instead: it must render the same and format to itself. Output
+/// that fails is dropped, and the input comes back unchanged with an error.
 pub(crate) fn format_document(input: &str) -> FormatResult {
+    let cleaned = clean_input(input);
+    let (first, before) = {
+        let arena = Arena::new();
+        let (root, result) = format_tree(&arena, &cleaned);
+        if result.output == *cleaned {
+            return result;
+        }
+        (result, verify::html(root, &cleaned))
+    };
+    match verify::check(&before, &first.output) {
+        None => first,
+        Some(kind) => left_unchanged(input, first.diagnostics, kind),
+    }
+}
+
+/// `format_document` without the check, so tests can see what it rejects.
+#[cfg(test)]
+fn format_unchecked(input: &str) -> FormatResult {
     let arena = Arena::new();
     format_tree(&arena, &clean_input(input)).1
+}
+
+/// The input as written, with `kind` and the errors found in it. Notes
+/// describe rewrites that no longer happen, so they are dropped.
+fn left_unchanged(input: &str, diagnostics: Vec<Diagnostic>, kind: DiagKind) -> FormatResult {
+    let left = Diagnostic {
+        line: 1,
+        col: 1,
+        kind,
+    };
+    let errors = diagnostics
+        .into_iter()
+        .filter(|diagnostic| diagnostic.severity() == Severity::Error);
+    FormatResult {
+        output: input.to_string(),
+        diagnostics: std::iter::once(left).chain(errors).collect(),
+    }
 }
 
 /// Parse and format cleaned text, returning the tree with the result. The
@@ -249,9 +288,9 @@ mod tests {
         assert_eq!(out("_**a**_\n"), "***a***\n");
         assert_eq!(out("**_a_ b**\n"), "***a* b**\n");
         // A strong at the edge, or a parent exposed to an outer run, keeps
-        // `*`. The HTML still differs, but the output is stable.
+        // `*`, which renders differently, so the file is left as written.
         for input in ["**___.___**\n", "**_**a**_**\n", "__~~**_a_**~~__\n"] {
-            assert_eq!(out(&out(input)), out(input));
+            assert_eq!(out(input), input);
         }
     }
 
@@ -271,6 +310,35 @@ mod tests {
         assert_eq!(format_document("a \\\nb\n").output, "a \\\nb\n");
         assert_eq!(format_document("a\\\nb\n").output, "a\\\nb\n");
         assert_eq!(format_document("a\n\\\nb\n").output, "a \\\nb\n");
+    }
+
+    #[test]
+    fn unsafe_output_leaves_the_input_unchanged() {
+        // Each of these is a formatter bug. Remove an entry once it is fixed.
+        for input in [
+            "x \\~a~ y\n",
+            "**-in=**_file_\n",
+            "use **.*jpg**\n",
+            "x \\![a](b) y\n",
+            "999999999. a\n999999999. b\n",
+        ] {
+            assert_ne!(format_unchecked(input).output, input);
+            let result = format_document(input);
+            assert_eq!(result.output, input);
+            assert!(matches!(
+                result.diagnostics[0].kind,
+                DiagKind::ChangesRendering | DiagKind::Unstable
+            ));
+        }
+        let crlf = "\u{feff}use **.*jpg**\r\n\r\nmore  text\r\n";
+        assert_eq!(format_document(crlf).output, crlf);
+    }
+
+    #[test]
+    fn only_cleaning_needs_no_check() {
+        let result = format_document("\u{feff}a\r\n");
+        assert_eq!(result.output, "a\n");
+        assert!(result.diagnostics.is_empty());
     }
 
     #[test]

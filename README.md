@@ -130,7 +130,13 @@ The style is fixed. Every choice follows three rules:
 | Blank lines           | Exactly one between blocks, one trailing newline, LF line endings.                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 Formatting is idempotent: `passdown fix` twice always equals `passdown fix`
-once. This is enforced by every test in the repository.
+once.
+
+passdown checks every file it changes. It formats the result again and expects
+no change. It renders the file before and after and expects the same page, apart
+from the punctuation rule. A file that fails either check is left as written.
+Both subcommands report it as an error and exit 1. Wrap the part passdown cannot
+format in `passdown-disable` and `passdown-enable`.
 
 ## Acknowledgements
 

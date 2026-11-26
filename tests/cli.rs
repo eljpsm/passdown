@@ -120,6 +120,33 @@ fn untyped_fence_is_unfixable() {
 }
 
 #[test]
+fn unsafe_format_leaves_the_file_unchanged() {
+    // Formatting this would change its rendering. Swap it for another such
+    // input once that bug is fixed.
+    let input = "use   **.*jpg**\n";
+    let tree = TempTree::new("unsafe");
+    let path = tree.write("doc.md", input);
+    #[cfg(unix)]
+    let inode = std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&path).unwrap());
+
+    let check = tree.run(&["check", "."]);
+    assert_eq!(code(&check), 1);
+    assert_eq!(stdout(&check), "");
+    assert!(stderr(&check).contains("./doc.md:1:1: error: file left unchanged"));
+
+    let fix = tree.run(&["fix", "."]);
+    assert_eq!(code(&fix), 1);
+    assert_eq!(stdout(&fix), "");
+    assert!(stderr(&fix).contains("file left unchanged"));
+    assert_eq!(tree.read("doc.md"), input);
+    #[cfg(unix)]
+    assert_eq!(
+        std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&path).unwrap()),
+        inode
+    );
+}
+
+#[test]
 fn indented_code_is_unfixable() {
     let tree = TempTree::new("indented");
     tree.write("doc.md", "prose first\n\n    indented code\n");

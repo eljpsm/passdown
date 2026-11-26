@@ -6,11 +6,17 @@
 //! 3. HTML equivalence: input and expected render the same, as
 //!    `verify::html` defines it
 //!
+//! The last two are checked without the runtime check, which would pass
+//! them trivially. A case the runtime check rejects fails, unless its name
+//! starts with `fallback`. Such a case holds input passdown cannot format
+//! yet, and fails once it can.
+//!
 //! Bless expected files with: `PASSDOWN_BLESS=1 cargo test`
 
 use std::path::{Path, PathBuf};
 
-use super::{clean_input, format_document, verify};
+use super::{clean_input, format_document, format_unchecked, verify};
+use crate::diagnostics::DiagKind;
 
 #[test]
 fn fixtures() {
@@ -36,6 +42,29 @@ fn fixtures() {
             std::fs::write(&expected_path, &result.output).unwrap();
         }
         let expected = read(&expected_path);
+
+        let left = result
+            .diagnostics
+            .iter()
+            .find(|d| matches!(d.kind, DiagKind::ChangesRendering | DiagKind::Unstable));
+        let fallback = name.starts_with("fallback");
+        match (left, fallback) {
+            (Some(left), false) => {
+                failures.push(format!(
+                    "{name}: LEFT UNCHANGED: {:?}\n--- rejected output ---\n{}",
+                    left.kind,
+                    format_unchecked(&input).output
+                ));
+                continue;
+            }
+            (None, true) => {
+                failures.push(format!(
+                    "{name}: no longer left unchanged; swap its input for another known-broken one"
+                ));
+                continue;
+            }
+            _ => {}
+        }
 
         if result.output != expected {
             failures.push(format!(
@@ -69,7 +98,11 @@ fn fixtures() {
             ));
         }
 
-        let again = format_document(&expected);
+        if fallback {
+            continue;
+        }
+
+        let again = format_unchecked(&expected);
         if again.output != expected {
             failures.push(format!(
                 "{name}: NOT IDEMPOTENT\n--- second pass ---\n{}\n--- first pass ---\n{}",

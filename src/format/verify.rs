@@ -4,6 +4,8 @@
 
 use comrak::nodes::{AstNode, NodeValue};
 
+use crate::diagnostics::DiagKind;
+
 use super::comrak_options;
 use super::normalize;
 
@@ -38,6 +40,20 @@ pub(super) fn html<'a>(root: &'a AstNode<'a>, text: &str) -> String {
     let mut out = String::new();
     comrak::format_html(root, &options, &mut out).expect("writing to a String cannot fail");
     normalize_html(&out)
+}
+
+/// Why `output`, formatted from a file that renders as `before`, must not
+/// be written, if it must not.
+pub(super) fn check(before: &str, output: &str) -> Option<DiagKind> {
+    let arena = comrak::Arena::new();
+    let (root, again) = super::format_tree(&arena, output);
+    if html(root, output) != before {
+        Some(DiagKind::ChangesRendering)
+    } else if again.output != output {
+        Some(DiagKind::Unstable)
+    } else {
+        None
+    }
 }
 
 /// The normalized HTML of `text`, for tests.
@@ -150,6 +166,16 @@ mod tests {
         assert!(!same("<pre>a  b</pre>\n", "<pre>a b</pre>\n"));
         assert!(!same("<pre>a\u{a0}b</pre>\n", "<pre>a b</pre>\n"));
         assert!(!same("`a\u{a0}b`\n", "`a b`\n"));
+    }
+
+    #[test]
+    fn check_names_the_failure() {
+        assert_eq!(check(&html_of("a b\n"), "a  b\n"), Some(DiagKind::Unstable));
+        assert_eq!(
+            check(&html_of("a\n"), "*a*\n"),
+            Some(DiagKind::ChangesRendering)
+        );
+        assert_eq!(check(&html_of("a  b\n"), "a b\n"), None);
     }
 
     #[test]

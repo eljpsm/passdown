@@ -18,6 +18,11 @@ pub enum DiagKind {
     IndentedCodeBlock,
     /// Non-ASCII punctuation rewritten by the fixed table in `normalize`.
     NonAsciiPunct { ch: char, replacement: &'static str },
+    /// The formatted file would render differently, so it is left as written.
+    ChangesRendering,
+    /// Formatting the formatted file would change it again, so it is left as
+    /// written.
+    Unstable,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,7 +37,10 @@ pub struct Diagnostic {
 impl Diagnostic {
     pub fn severity(&self) -> Severity {
         match self.kind {
-            DiagKind::MissingCodeLanguage | DiagKind::IndentedCodeBlock => Severity::Error,
+            DiagKind::MissingCodeLanguage
+            | DiagKind::IndentedCodeBlock
+            | DiagKind::ChangesRendering
+            | DiagKind::Unstable => Severity::Error,
             DiagKind::NonAsciiPunct { .. } => Severity::Note,
         }
     }
@@ -48,6 +56,12 @@ impl Diagnostic {
                     "{loc}: error: indented code block (convert to a fenced block with a language)"
                 )
             }
+            DiagKind::ChangesRendering => format!(
+                "{loc}: error: file left unchanged: formatting would change its rendering (wrap the spot in passdown-disable)"
+            ),
+            DiagKind::Unstable => format!(
+                "{loc}: error: file left unchanged: formatting would not be stable (wrap the spot in passdown-disable)"
+            ),
             DiagKind::NonAsciiPunct { ch, replacement } => {
                 format!("{loc}: note: non-ASCII punctuation {ch:?} (replaced with {replacement:?})")
             }
@@ -78,6 +92,14 @@ mod tests {
             render(DiagKind::IndentedCodeBlock),
             "doc.md:3:1: error: indented code block (convert to a fenced block with a language)"
         );
+        assert_eq!(
+            render(DiagKind::ChangesRendering),
+            "doc.md:3:1: error: file left unchanged: formatting would change its rendering (wrap the spot in passdown-disable)"
+        );
+        assert_eq!(
+            render(DiagKind::Unstable),
+            "doc.md:3:1: error: file left unchanged: formatting would not be stable (wrap the spot in passdown-disable)"
+        );
     }
 
     #[test]
@@ -95,6 +117,8 @@ mod tests {
             diag(DiagKind::IndentedCodeBlock).severity(),
             Severity::Error
         );
+        assert_eq!(diag(DiagKind::ChangesRendering).severity(), Severity::Error);
+        assert_eq!(diag(DiagKind::Unstable).severity(), Severity::Error);
         assert_eq!(
             diag(DiagKind::NonAsciiPunct {
                 ch: '\u{2014}',

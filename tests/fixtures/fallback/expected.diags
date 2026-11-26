@@ -1,0 +1,2 @@
+input.md:1:1: error: file left unchanged: formatting would change its rendering (wrap the spot in passdown-disable)
+input.md:7:1: error: code fence has no language
