@@ -2,7 +2,7 @@ use comrak::nodes::{AstNode, NodeValue};
 
 use super::code::serialize_code_block;
 use super::escape::escape_info;
-use super::inline::{collect_chunks, collect_text};
+use super::inline::{collect_chunks, join_chunks};
 use super::list::serialize_list;
 use super::state::Serializer;
 use super::table::serialize_table;
@@ -238,7 +238,18 @@ pub fn serialize_block<'a>(s: &mut Serializer<'_>, node: &'a AstNode<'a>) {
         NodeValue::Heading(heading) => {
             let level = heading.level as usize;
             drop(data);
-            let text = collect_text(node, &mut s.diags);
+            let chunks = collect_chunks(node, &mut s.diags);
+            // An ATX heading is one line, so a heading that spans lines stays
+            // setext. Only a setext source spans lines, so the level is 1 or
+            // 2. Headings never wrap, so the only breaks are the heading's.
+            if chunks.iter().any(|c| c.break_after) {
+                for line in wrap(&chunks, usize::MAX) {
+                    s.push_line(&line);
+                }
+                s.push_line(if level == 1 { "===" } else { "---" });
+                return;
+            }
+            let text = join_chunks(&chunks);
             let marker = "#".repeat(level);
             if text.is_empty() {
                 s.push_line(&marker);

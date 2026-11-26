@@ -203,10 +203,13 @@ fn reference(ch: char) -> String {
     }
 }
 
-/// Inline content joined on single spaces, for contexts that never wrap
-/// (headings, table cells).
+/// Inline content on one line, for table cells.
 pub fn collect_text<'a>(node: &'a AstNode<'a>, diags: &mut Vec<Diagnostic>) -> String {
-    let chunks = collect_chunks(node, diags);
+    join_chunks(&collect_chunks(node, diags))
+}
+
+/// Chunks joined on single spaces, for contexts that never wrap.
+pub fn join_chunks(chunks: &[Chunk]) -> String {
     chunks
         .iter()
         .map(|c| c.text.as_str())
