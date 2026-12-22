@@ -10,7 +10,7 @@ build:
 install:
 	cargo install --path .
 
-# Run everything: unit + CLI + fixture harness.
+# Run everything that needs no network.
 test:
 	cargo test
 

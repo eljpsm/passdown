@@ -132,4 +132,6 @@ Minhee](https://github.com/dahlia/hongdown).
 
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE).
+GPL-3.0-or-later. See [LICENSE](LICENSE). The spec examples in
+[tests/spec](tests/spec/README.md) are [CC BY-SA
+4.0](https://creativecommons.org/licenses/by-sa/4.0/).

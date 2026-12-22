@@ -1,0 +1,99 @@
+%%% 198-tables
+| foo | bar |
+| --- | --- |
+| baz | bim |
+%%% 199-tables
+| abc | defghi |
+:-: | -----------:
+bar | baz
+%%% 200-tables
+| f\|oo  |
+| ------ |
+| b `\|` az |
+| b **\|** im |
+%%% 201-tables
+| abc | def |
+| --- | --- |
+| bar | baz |
+> bar
+%%% 202-tables
+| abc | def |
+| --- | --- |
+| bar | baz |
+bar
+
+bar
+%%% 203-tables
+| abc | def |
+| --- |
+| bar |
+%%% 204-tables
+| abc | def |
+| --- | --- |
+| bar |
+| bar | baz | boo |
+%%% 205-tables
+| abc | def |
+| --- | --- |
+%%% 279-task-list-items
+- [ ] foo
+- [x] bar
+%%% 280-task-list-items
+- [x] foo
+  - [ ] bar
+  - [x] baz
+- [ ] bim
+%%% 491-strikethrough
+~~Hi~~ Hello, world!
+%%% 492-strikethrough
+This ~~has a
+
+new paragraph~~.
+%%% 621-autolinks
+www.commonmark.org
+%%% 622-autolinks
+Visit www.commonmark.org/help for more information.
+%%% 623-autolinks
+Visit www.commonmark.org.
+
+Visit www.commonmark.org/a.b.
+%%% 624-autolinks
+www.google.com/search?q=Markup+(business)
+
+www.google.com/search?q=Markup+(business)))
+
+(www.google.com/search?q=Markup+(business))
+
+(www.google.com/search?q=Markup+(business)
+%%% 625-autolinks
+www.google.com/search?q=(business))+ok
+%%% 626-autolinks
+www.google.com/search?q=commonmark&hl=en
+
+www.google.com/search?q=commonmark&hl;
+%%% 627-autolinks
+www.commonmark.org/he<lp
+%%% 628-autolinks
+http://commonmark.org
+
+(Visit https://encrypted.google.com/search?q=Markup+(business))
+
+Anonymous FTP is available at ftp://foo.bar.baz.
+%%% 629-autolinks
+foo@bar.baz
+%%% 630-autolinks
+hello@mail+xyz.example isn't valid, but hello+xyz@mail.example is.
+%%% 631-autolinks
+a.b-c_d@a.b
+
+a.b-c_d@a.b.
+
+a.b-c_d@a.b-
+
+a.b-c_d@a.b_
+%%% 652-disallowed-raw-html
+<strong> <title> <style> <em>
+
+<blockquote>
+  <xmp> is disallowed.  <XMP> is also disallowed.
+</blockquote>

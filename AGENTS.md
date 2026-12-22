@@ -23,12 +23,15 @@ change is left as written, with a note.
 
 ## Tests
 
-Every fixture goes past one judge: same page, stable, no text lost. The judge
-shares no code with the comparison the formatter makes. Keep it that way, or a
-bug in one hides in the other. These tests are in `src/format/tests`. A test of
-one module's own parts stays in that module.
+`cargo test` covers fixtures, the examples of the Markdown specs, and random
+documents from fixed seeds. All of them go past one judge: same page, stable, no
+text lost. The judge shares no code with the comparison the formatter makes.
+Keep it that way, or a bug in one hides in the other. These tests are in
+`src/format/tests`. A test of one module's own parts stays in that module.
 
 - `make bless` rewrites the expected files. Read the diff before you commit it.
+- A test counts how many spec examples are left as written. A parser update that
+  raises the number has broken something. Do not raise it to make the test pass.
 
 ## Commands
 

@@ -4,3 +4,5 @@
 mod documents;
 mod fixtures;
 mod judge;
+mod random;
+mod spec;
