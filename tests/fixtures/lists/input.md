@@ -1,4 +1,4 @@
-Adjacent lists that differ only by marker must not merge:
+Adjacent lists that differ only by marker would merge, so the first two stay:
 
 * star bullet
 + plus bullet

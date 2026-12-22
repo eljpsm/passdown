@@ -136,6 +136,20 @@ fn indented_code_is_unfixable() {
 }
 
 #[test]
+fn block_left_as_written_is_reported_but_passes() {
+    let tree = TempTree::new("as-written");
+    let text = "Prose.\n\n| a |\n|---|\n| 1 | 2 |\n";
+    tree.write("doc.md", text);
+
+    for command in ["check", "fix"] {
+        let output = tree.run(&[command, "."]);
+        assert_eq!(code(&output), 0);
+        assert!(stderr(&output).contains("doc.md:5:1: note: table left as written"));
+    }
+    assert_eq!(tree.read("doc.md"), text);
+}
+
+#[test]
 fn missing_path_is_operational_error() {
     let tree = TempTree::new("nopath");
     let missing = tree.run(&["check", "nope.md"]);

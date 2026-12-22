@@ -1,5 +1,5 @@
-A paragraph left empty by punctuation normalization keeps its characters as
-references:
+References stay, and so do characters whose removal would leave a paragraph
+empty:
 
 &nbsp;
 

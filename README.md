@@ -77,7 +77,9 @@ walks always skip `.git`, `.hg`, `.svn`, and `.jj` metadata directories.
 
 ## Disabling formatting
 
-You can disable an entire file formatting using `passdown-disable-file`.
+`passdown-disable-file` leaves everything after it as written. Put it first to
+disable a whole file. Line endings still become LF, and blank lines at the end
+go.
 
 ```markdown
 <!-- passdown-disable-file -->
@@ -95,42 +97,33 @@ its exact formatting
 <!-- passdown-enable -->
 ```
 
-Footnote definitions are written before a disabled region that runs to the end
-of the file or defines the same label, so the region does not hide or override
-them.
+These comments work only outside lists and block quotes.
 
 ## The style
 
-The style is fixed. Every choice follows three rules:
+This is all passdown rewrites. Everything else (escapes, links and their
+definitions, HTML, math, front matter) stays as and where you wrote it.
 
-- One way to write each thing. Where Markdown allows several, passdown picks
-  one.
-- The rendered page does not change, apart from the punctuation rule below.
-- Definitions are written the way they render. Reference links become inline
-  links, footnote definitions go at the end, and definitions nothing uses are
-  removed.
+| Element         | Rule                                                                                                                                                                                                  |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prose           | Filled to 80 display columns, in footnotes too. A longer word gets its own line. Alert marker lines, and paragraphs with HTML or math across lines, stay as written.                                  |
+| Headings        | `#` through `######`.                                                                                                                                                                                 |
+| Lists           | `-` and `1.` at the left edge, one space after the marker. Numbers count up from the first.                                                                                                           |
+| Emphasis        | `*em*` and `**strong**`, with `_` beside other emphasis or at its inside edge: `**_both_**`. `***both***` stays.                                                                                      |
+| Block quotes    | `>` and one space on every line.                                                                                                                                                                      |
+| Code            | Backtick fences with the language attached: ```` ```rust ````. Code without a language, so all indented code, stays as written and is an error.                                                       |
+| Tables          | Padded and aligned by display width. May exceed 80 columns.                                                                                                                                           |
+| Thematic breaks | `---`                                                                                                                                                                                                 |
+| Hard breaks     | A trailing backslash.                                                                                                                                                                                 |
+| Punctuation     | In prose, curly quotes, ellipsis (`...`), em dash and bar (`--`), en dash, hyphens and minus (`-`), wide and non-breaking spaces become ASCII. Soft hyphens and zero-width spaces go. `&nbsp;` stays. |
+| Blank lines     | One between blocks, one newline at the end, LF line endings. Tight lists stay tight. Definitions may stay together.                                                                                   |
 
-| Element               | Rule                                                                                                                                                                                                                                                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Prose                 | Re-flowed to fill 80 columns (display width, CJK-aware). Long unbreakable tokens such as URLs get their own line and may exceed it.                                                                                                                                                                                      |
-| Headings              | ATX everywhere, `#` through `######`. Setext underlines are converted.                                                                                                                                                                                                                                                   |
-| Unordered lists       | `-` marker at column 0, one space before content. Continuation lines indent two columns.                                                                                                                                                                                                                                 |
-| Ordered lists         | `1.` markers at column 0, renumbered sequentially from the first number in the source.                                                                                                                                                                                                                                   |
-| Code fences           | Backticks with the language attached: ```` ```rust ````. Minimum three, growing past any backtick run in the content. Tildes when the language contains a backtick.                                                                                                                                                      |
-| Code languages        | Required. A fence without one is an unfixable error: both subcommands report it and exit 1, and the block's content is kept verbatim. An indented code block can never carry a language, so it is always this error; convert it to a fence.                                                                              |
-| Punctuation           | Typographic Unicode becomes ASCII in prose: curly quotes to straight quotes, ellipsis to `...`, em dash to `--`, en dash to `-`, non-breaking spaces to spaces. Text this would leave empty, such as an `&nbsp;` line or `*&nbsp;*`, keeps them as character references. Code, HTML, and front matter are never touched. |
-| Emphasis              | `*em*` and `**strong**`.                                                                                                                                                                                                                                                                                                 |
-| Thematic breaks       | `---`, or `***` inside a list item or as the first block, where `---` would misparse.                                                                                                                                                                                                                                    |
-| Hard breaks           | A trailing backslash.                                                                                                                                                                                                                                                                                                    |
-| Links                 | Reference links become inline links. Link definitions are removed.                                                                                                                                                                                                                                                       |
-| Footnotes             | Definitions at the end of the document, in order of first reference, counting references in the text before those in other definitions. Unused ones are removed, including all but the first definition of a repeated label.                                                                                             |
-| Tables                | Padded pipes aligned by display width. Exempt from the 80-column limit.                                                                                                                                                                                                                                                  |
-| Math                  | `$...$` and `$$...$$` pass through untouched: no escaping, no punctuation conversion. A `$$` block alone in a paragraph keeps its fences on their own lines.                                                                                                                                                             |
-| Front matter and HTML | Pass through unchanged. Front matter can be YAML (`---`) or TOML (`+++`).                                                                                                                                                                                                                                                |
-| Blank lines           | Exactly one between blocks, one trailing newline, LF line endings.                                                                                                                                                                                                                                                       |
+For every file:
 
-Formatting is idempotent: `passdown fix` twice always equals `passdown fix`
-once. This is enforced by every test in the repository.
+- The page does not change, apart from punctuation. A block that would change
+  it, or lose text, is left as written, with a note that does not fail the run.
+  A heading's anchor can change with its spacing or punctuation.
+- A second run changes nothing.
 
 ## Acknowledgements
 

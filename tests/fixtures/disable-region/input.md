@@ -5,6 +5,7 @@ gets reflowed.
 
 This    region keeps
 its exact     spacing
+“quotes” — a space,	a tab and a break  
 * even a star bullet
 ====
 
@@ -13,4 +14,10 @@ its exact     spacing
 <!-- passdown-enable -->
 
 This paragraph is
-formatted again, and a [reference to keep][keep] becomes an inline link.
+formatted again, and a [reference to keep][keep] finds its definition.
+
+<!-- passdown-disable -->
+
+No enable comment
+follows, so this runs
+to the end     verbatim

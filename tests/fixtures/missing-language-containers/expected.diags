@@ -11,6 +11,7 @@ input.md:66:3: error: code fence has no language
 input.md:74:4: error: code fence has no language
 input.md:81:4: error: code fence has no language
 input.md:87:3: error: code fence has no language
+input.md:97:9: error: indented code block (convert to a fenced block with a language)
 input.md:108:7: error: indented code block (convert to a fenced block with a language)
 input.md:114:7: error: indented code block (convert to a fenced block with a language)
-input.md:97:9: error: indented code block (convert to a fenced block with a language)
+input.md:122:9: error: code fence has no language

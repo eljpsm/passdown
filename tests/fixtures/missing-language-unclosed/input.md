@@ -31,3 +31,9 @@ In a footnote[^1].
     f2
 
 After the footnote.
+
+At the end of the file:
+
+```
+x1
+

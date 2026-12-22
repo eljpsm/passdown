@@ -15,7 +15,7 @@ Spaces then tab:
 
 		listed foo
 
-A longer closing fence is redrawn to match the opening fence:
+A longer closing fence stays:
 
 ~~~
 tilde content

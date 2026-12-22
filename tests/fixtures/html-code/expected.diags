@@ -1,0 +1,4 @@
+input.md:2:46: note: non-ASCII punctuation '“' (replaced with "\"")
+input.md:2:52: note: non-ASCII punctuation '”' (replaced with "\"")
+input.md:2:56: note: non-ASCII punctuation '…' (replaced with "...")
+input.md:8:53: note: non-ASCII punctuation '–' (replaced with "-")

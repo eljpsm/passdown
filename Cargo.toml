@@ -2,7 +2,7 @@
 name = "passdown"
 version = "0.2.0"
 edition = "2024"
-# Floor set by comrak 0.56.
+# Floor set by comrak.
 rust-version = "1.89"
 license = "GPL-3.0-or-later"
 autolib = false
@@ -12,7 +12,6 @@ repository = "https://github.com/eljpsm/passdown"
 
 [dependencies]
 anyhow = "1"
-caseless = "0.2"
 clap = { version = "4", features = ["derive"] }
 # Exact pin: the output is part of the contract and comrak releases change
 # rendering.

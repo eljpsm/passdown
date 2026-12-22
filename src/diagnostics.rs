@@ -4,6 +4,8 @@ use std::path::Path;
 pub enum Severity {
     /// Fixable by `fix`; reported by `check`.
     Note,
+    /// Left as written. Both subcommands report it, and neither fails.
+    Warning,
     /// Unfixable; both subcommands report it and exit nonzero.
     Error,
 }
@@ -18,6 +20,12 @@ pub enum DiagKind {
     IndentedCodeBlock,
     /// Non-ASCII punctuation rewritten by the fixed table in `normalize`.
     NonAsciiPunct { ch: char, replacement: &'static str },
+    /// A block that would not look the same formatted, or not settle.
+    LeftAsWritten,
+    /// The same for a whole document, when no single block is to blame.
+    FileLeftAsWritten,
+    /// A table row with cells beyond the header's, which no reader sees.
+    ExtraCells,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +42,9 @@ impl Diagnostic {
         match self.kind {
             DiagKind::MissingCodeLanguage | DiagKind::IndentedCodeBlock => Severity::Error,
             DiagKind::NonAsciiPunct { .. } => Severity::Note,
+            DiagKind::LeftAsWritten | DiagKind::FileLeftAsWritten | DiagKind::ExtraCells => {
+                Severity::Warning
+            }
         }
     }
 
@@ -50,6 +61,15 @@ impl Diagnostic {
             }
             DiagKind::NonAsciiPunct { ch, replacement } => {
                 format!("{loc}: note: non-ASCII punctuation {ch:?} (replaced with {replacement:?})")
+            }
+            DiagKind::LeftAsWritten => {
+                format!("{loc}: note: left as written, formatting would change the page")
+            }
+            DiagKind::FileLeftAsWritten => {
+                format!("{loc}: note: file left as written, formatting would change the page")
+            }
+            DiagKind::ExtraCells => {
+                format!("{loc}: note: table left as written, row has more cells than the header")
             }
         }
     }
@@ -102,6 +122,10 @@ mod tests {
             })
             .severity(),
             Severity::Note
+        );
+        assert_eq!(
+            diag(DiagKind::FileLeftAsWritten).severity(),
+            Severity::Warning
         );
     }
 }

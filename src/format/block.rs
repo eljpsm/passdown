@@ -1,329 +1,283 @@
-use comrak::nodes::{AstNode, NodeValue};
+//! Blocks as lines, without the prefixes of the containers around them.
+//! A container adds its own prefix to the lines of its content.
 
-use super::code::serialize_code_block;
-use super::inline::{collect_chunks, collect_text};
-use super::list::serialize_list;
-use super::state::Serializer;
-use super::table::serialize_table;
-use super::wrap::wrap;
+use comrak::nodes::{ListType, Node, NodeCodeBlock, NodeList, NodeTable, NodeValue};
 
-/// Serialize a run of sibling blocks, `separate`d from each other.
-pub fn serialize_blocks<'a>(
-    s: &mut Serializer<'_>,
-    children: impl Iterator<Item = &'a AstNode<'a>>,
-) {
-    let mut prev: Option<&AstNode<'_>> = None;
-    for child in children {
-        if let Some(prev) = prev {
-            separate(s, prev, child, false);
+use crate::diagnostics::{DiagKind, Diagnostic};
+
+use super::inline::{Word, Words, fill, join};
+use super::source::{Container, Source};
+use super::table;
+
+/// The width prose is filled to, in display columns.
+const WIDTH: usize = 80;
+
+/// The formatted lines of a top-level block.
+pub(super) fn write(source: &Source<'_>, node: Node<'_>) -> (Vec<String>, Vec<Diagnostic>) {
+    let mut writer = Writer {
+        source,
+        diagnostics: Vec::new(),
+    };
+    let page = Place {
+        inside: Vec::new(),
+        width: WIDTH,
+    };
+    let lines = writer.block(node, &page);
+    (lines, writer.diagnostics)
+}
+
+struct Writer<'a, 's> {
+    source: &'a Source<'s>,
+    diagnostics: Vec<Diagnostic>,
+}
+
+/// Where a block stands: the containers around it as the author wrote them,
+/// outermost first, and the columns left for it in the output.
+struct Place {
+    inside: Vec<Container>,
+    width: usize,
+}
+
+impl Place {
+    /// The place in a `container` here, which puts `prefix` columns before its
+    /// lines in the output.
+    fn enter(&self, container: Container, prefix: usize) -> Place {
+        let mut inside = self.inside.clone();
+        inside.push(container);
+        Place {
+            inside,
+            width: self.width.saturating_sub(prefix),
         }
-        serialize_block(s, child);
-        prev = Some(child);
     }
 }
 
-/// Separate `next` from its sibling `prev`: one blank line, plus an
-/// `<!-- -->` separator where `needs_separator` says so. Inside a tight list
-/// item there are no blank lines, which would make the list loose on reparse.
-pub fn separate<'a>(
-    s: &mut Serializer<'_>,
-    prev: &'a AstNode<'a>,
-    next: &'a AstNode<'a>,
-    tight: bool,
-) {
-    if !tight && !ends_with_blank_line(prev) && !definition_ends_in_open_html(prev) {
-        s.push_blank();
-    }
-    if needs_separator(prev, next, tight) {
-        s.push_line("<!-- -->");
-        if !tight {
-            s.push_blank();
-        }
-    }
-}
-
-/// True when the block's last emitted line is already blank. An unclosed
-/// HTML block (`<pre>` with no `</pre>`) runs to the end of its container
-/// and keeps the blank lines it took in. Another blank after it would be
-/// taken in too. A quote's blank lines are `>` lines, so it never counts.
-fn ends_with_blank_line<'a>(node: &'a AstNode<'a>) -> bool {
-    match &node.data.borrow().value {
-        NodeValue::HtmlBlock(html) => html
-            .literal
-            .lines()
-            .last()
-            .is_some_and(|line| line.trim_matches([' ', '\t']).is_empty()),
-        NodeValue::List(_)
-        | NodeValue::Item(_)
-        | NodeValue::TaskItem(_)
-        | NodeValue::FootnoteDefinition(_) => node.last_child().is_some_and(ends_with_blank_line),
-        _ => false,
-    }
-}
-
-/// True for a footnote definition that ends in an unclosed HTML block. A
-/// definition stays open across a blank line, so the block would take in a
-/// blank written after it. The next unindented line ends both.
-fn definition_ends_in_open_html<'a>(node: &'a AstNode<'a>) -> bool {
-    matches!(node.data.borrow().value, NodeValue::FootnoteDefinition(_)) && ends_in_open_html(node)
-}
-
-/// True when the block's last block is an HTML block whose end condition
-/// (`</pre>`, `-->` and so on) never came.
-fn ends_in_open_html<'a>(node: &'a AstNode<'a>) -> bool {
-    match &node.data.borrow().value {
-        NodeValue::HtmlBlock(html) => {
-            let last = html
-                .literal
-                .lines()
-                .last()
-                .unwrap_or("")
-                .to_ascii_lowercase();
-            match html.block_type {
-                1 => !["</script>", "</pre>", "</style>", "</textarea>"]
-                    .iter()
-                    .any(|end| last.contains(end)),
-                2 => !last.contains("-->"),
-                3 => !last.contains("?>"),
-                4 => !last.contains('>'),
-                5 => !last.contains("]]>"),
-                _ => false,
+impl Writer<'_, '_> {
+    fn block(&mut self, node: Node<'_>, at: &Place) -> Vec<String> {
+        match &node.data().value {
+            // The line breaks in HTML and math are the author's.
+            _ if has_multiline_html_or_math(node) => self.copied(node, at),
+            NodeValue::Paragraph => {
+                let lead = self.source.lead(node, &at.inside);
+                fill(&lead, &self.words(node, at), at.width)
             }
-        }
-        NodeValue::List(_)
-        | NodeValue::Item(_)
-        | NodeValue::TaskItem(_)
-        | NodeValue::FootnoteDefinition(_) => node.last_child().is_some_and(ends_in_open_html),
-        _ => false,
-    }
-}
-
-/// True when `prev` and `next` would merge on reparse without an `<!-- -->`
-/// between them:
-///
-/// - Lists of the same type. The fixed style normalizes every bullet to `-`
-///   and every ordered delimiter to `.`, so lists that differed only by
-///   marker would become one.
-/// - A list, then a block that starts indented. Markers get one space after
-///   them, which narrows the content column, so the block would fall into the
-///   last item.
-/// - Two indented code blocks. A link definition between them is dropped from
-///   the output, and the blocks would join into one.
-/// - In a tight list item, a paragraph then a list whose first item is empty.
-///   An empty item cannot interrupt a paragraph: a bare `-` would underline
-///   it as a heading, and a bare `1.` would join it.
-fn needs_separator<'a>(prev: &'a AstNode<'a>, next: &'a AstNode<'a>, tight: bool) -> bool {
-    match (&prev.data.borrow().value, &next.data.borrow().value) {
-        (NodeValue::Paragraph, NodeValue::List(_)) => {
-            tight
-                && next.first_child().is_some_and(|item| {
-                    matches!(item.data.borrow().value, NodeValue::Item(_))
-                        && item.first_child().is_none()
-                })
-        }
-        (NodeValue::List(a), NodeValue::List(b)) => a.list_type == b.list_type,
-        (NodeValue::List(_), next) => starts_indented(next),
-        (NodeValue::CodeBlock(a), NodeValue::CodeBlock(b)) => !a.fenced && !b.fenced,
-        _ => false,
-    }
-}
-
-/// True when the block's first emitted line starts with whitespace: indented
-/// code, an untyped fence that keeps its offset, or an indented HTML block.
-pub fn starts_indented(value: &NodeValue) -> bool {
-    match value {
-        NodeValue::CodeBlock(code) => {
-            !code.fenced || (code.info.is_empty() && code.fence_offset > 0)
-        }
-        NodeValue::HtmlBlock(html) => html.literal.starts_with([' ', '\t']),
-        _ => false,
-    }
-}
-
-/// The literal of a paragraph whose entire content is one display-math
-/// span with its `$$` fences already on their own lines, or `None`. Only
-/// that shape keeps the block form: reflowing content onto its own line
-/// could produce a line that interrupts the paragraph on reparse (`- x`,
-/// `# h`), which would split the math. Lines that already sat between the
-/// fences survived block parsing once, so re-emitting them as-is is safe.
-fn sole_display_math<'a>(node: &'a AstNode<'a>) -> Option<String> {
-    let first = node.first_child()?;
-    if first.next_sibling().is_some() {
-        return None;
-    }
-    match &first.data.borrow().value {
-        NodeValue::Math(math)
-            if math.display_math
-                && math.literal.starts_with('\n')
-                && math.literal.ends_with('\n') =>
-        {
-            Some(math.literal.clone())
-        }
-        _ => None,
-    }
-}
-
-/// Emit display math as a fenced block. Content lines are verbatim and,
-/// like code blocks and tables, exempt from the 80-column cap.
-fn serialize_display_math(s: &mut Serializer<'_>, literal: &str) {
-    s.push_line("$$");
-    for line in literal.trim_matches('\n').lines() {
-        s.push_line(line);
-    }
-    s.push_line("$$");
-}
-
-/// `---`, except where it misparses. In a list item it can join a `- `
-/// marker into a bare break or underline the paragraph above it as a
-/// heading. As the first block it opens front matter. `***` has neither
-/// problem.
-fn thematic_break<'a>(node: &'a AstNode<'a>) -> &'static str {
-    let in_list = node
-        .ancestors()
-        .any(|n| matches!(n.data.borrow().value, NodeValue::List(_)));
-    let first = node.previous_sibling().is_none()
-        && node
-            .parent()
-            .is_some_and(|p| matches!(p.data.borrow().value, NodeValue::Document));
-    if in_list || first { "***" } else { "---" }
-}
-
-/// The line as emitted at `column`. A tab's width depends on its column, so
-/// at a new column the indent can reach four columns and turn an HTML block
-/// into indented code. Only then is each tab replaced with one space. The
-/// source indent was at most three columns and each tab took at least one,
-/// so that keeps it an HTML block. Otherwise the tabs stay, since they can
-/// be content (inside a `<pre>` an earlier block opened).
-fn untab_indent(line: &str, column: usize) -> String {
-    let rest = line.trim_start_matches([' ', '\t']);
-    let indent = &line[..line.len() - rest.len()];
-    let end = indent.chars().fold(column, |col, c| {
-        if c == '\t' {
-            col + 4 - col % 4
-        } else {
-            col + 1
-        }
-    });
-    if end - column < 4 {
-        return line.to_string();
-    }
-    format!("{}{rest}", indent.replace('\t', " "))
-}
-
-/// Dispatch one block node to its serializer. Every arm clones or copies
-/// what it needs out of `data` and then drops the borrow. Serializing
-/// children re-borrows `node.data`, so holding it across the call would
-/// panic at runtime.
-pub fn serialize_block<'a>(s: &mut Serializer<'_>, node: &'a AstNode<'a>) {
-    let data = node.data.borrow();
-    match &data.value {
-        NodeValue::Paragraph => {
-            drop(data);
-            if let Some(literal) = sole_display_math(node) {
-                serialize_display_math(s, &literal);
-                return;
+            NodeValue::Heading(heading) => {
+                let marker = "#".repeat(heading.level.into());
+                let text = join(&self.words(node, at));
+                vec![format!("{marker} {text}").trim_end_matches(' ').to_string()]
             }
-            let chunks = collect_chunks(node, &mut s.diags);
-            for line in wrap(&chunks, s.width_budget()) {
-                s.push_line(&line);
+            NodeValue::ThematicBreak(_) => vec!["---".to_string()],
+            NodeValue::BlockQuote | NodeValue::Alert(_) => {
+                let content = self.children(node, &at.enter(Container::Quote, 2), false);
+                prefixed(content, "> ", "> ")
             }
+            NodeValue::FootnoteDefinition(_) => self.footnote(node, at),
+            NodeValue::List(list) => self.list(node, list, at),
+            NodeValue::CodeBlock(code) => self.code(node, code, at),
+            NodeValue::Table(table) => self.table(node, table, at),
+            _ => self.copied(node, at),
         }
-        NodeValue::Heading(heading) => {
-            let level = heading.level as usize;
-            drop(data);
-            let text = collect_text(node, &mut s.diags);
-            let marker = "#".repeat(level);
-            if text.is_empty() {
-                s.push_line(&marker);
-            } else {
-                s.push_line(&format!("{marker} {text}"));
-            }
-        }
-        NodeValue::ThematicBreak(_) => {
-            drop(data);
-            s.push_line(thematic_break(node));
-        }
-        NodeValue::BlockQuote => {
-            drop(data);
-            s.push_prefix("> ", "> ");
-            // An empty quote still needs its `>`, or its neighbours would
-            // merge.
-            if node.first_child().is_none() {
-                s.push_line("");
-            }
-            serialize_blocks(s, node.children());
-            s.pop_prefix();
-        }
-        NodeValue::List(list) => {
-            let list = list.clone();
-            drop(data);
-            serialize_list(s, node, &list);
-        }
-        NodeValue::Alert(alert) => {
-            // AlertType is non_exhaustive. Its default title is the marker
-            // name, so new kinds round-trip without a match arm here.
-            let kind = alert.alert_type.default_title().to_uppercase();
-            let header = match &alert.title {
-                Some(title) => format!("[!{kind}] {title}"),
-                None => format!("[!{kind}]"),
-            };
-            drop(data);
-            s.push_prefix("> ", "> ");
-            s.push_line(&header);
-            serialize_blocks(s, node.children());
-            s.pop_prefix();
-        }
-        NodeValue::Table(table) => {
-            let table = (**table).clone();
-            drop(data);
-            serialize_table(s, node, &table);
-        }
-        NodeValue::CodeBlock(code) => {
-            let code = (**code).clone();
-            drop(data);
-            serialize_code_block(s, node, &code);
-        }
-        NodeValue::FootnoteDefinition(def) => {
-            let first = format!("[^{}]: ", def.name);
-            drop(data);
-            s.push_prefix(&first, "    ");
-            // The parser skips spaces after `[^n]:`, so an indented first
-            // block has to start on the next line. An empty definition still
-            // needs its label.
-            if node
-                .first_child()
-                .is_none_or(|child| starts_indented(&child.data.borrow().value))
+    }
+
+    /// The lines of `node` as written. Code in it still needs a language.
+    fn copied(&mut self, node: Node<'_>, at: &Place) -> Vec<String> {
+        for inner in node.descendants() {
+            let data = inner.data();
+            if let NodeValue::CodeBlock(code) = &data.value
+                && code.info.is_empty()
             {
-                s.push_line("");
-            }
-            serialize_blocks(s, node.children());
-            s.pop_prefix();
-        }
-        NodeValue::FrontMatter(literal) => {
-            let literal = literal.clone();
-            drop(data);
-            for line in literal.trim_end_matches('\n').lines() {
-                s.push_literal_line(line);
-            }
-        }
-        NodeValue::HtmlBlock(html) => {
-            let literal = html.literal.clone();
-            drop(data);
-            for (i, line) in literal.lines().enumerate() {
-                if i == 0 {
-                    let column = s.next_column();
-                    s.push_literal_line(&untab_indent(line, column));
+                let kind = if code.fenced {
+                    DiagKind::MissingCodeLanguage
                 } else {
-                    s.push_literal_line(line);
-                }
+                    DiagKind::IndentedCodeBlock
+                };
+                self.report(inner, kind);
             }
         }
-        // Unreachable with the extensions comrak_options enables. Keep the
-        // source of any block a comrak upgrade adds rather than drop it.
-        _ => {
-            let sourcepos = data.sourcepos;
-            drop(data);
-            s.push_verbatim_span(sourcepos.start.line, sourcepos.end.line);
+        let span = node.data().sourcepos;
+        let lines = span.start.line..=span.end.line;
+        self.source.lines(lines, &at.inside)
+    }
+
+    fn report(&mut self, node: Node<'_>, kind: DiagKind) {
+        let start = node.data().sourcepos.start;
+        self.diagnostics.push(Diagnostic {
+            line: start.line,
+            col: start.column,
+            kind,
+        });
+    }
+
+    fn words(&mut self, node: Node<'_>, at: &Place) -> Vec<Word> {
+        Words::new(self.source, &at.inside, &mut self.diagnostics).of(node)
+    }
+
+    /// The content of a container.
+    fn children(&mut self, node: Node<'_>, at: &Place, tight: bool) -> Vec<String> {
+        let mut lines = self.title(node, at);
+        for child in node.children() {
+            let previous = child.previous_sibling();
+            if previous.is_some_and(|previous| needs_blank_line(previous, child, tight)) {
+                lines.push(String::new());
+            }
+            lines.extend(self.block(child, at));
+        }
+        lines
+    }
+
+    /// The first line of a container if no block starts on it. An alert's
+    /// title, a footnote's label or a checkbox can have it to itself, and is
+    /// no block. A blank line after it stays: plain GitHub Markdown reads an
+    /// alert's title as text.
+    fn title(&self, node: Node<'_>, at: &Place) -> Vec<String> {
+        let line = node.data().sourcepos.start.line;
+        let first_child = node.first_child();
+        let content = first_child.map(|child| child.data().sourcepos.start.line);
+        let title = self.source.content_line(line, &at.inside);
+        if content == Some(line) || title.trim().is_empty() {
+            return Vec::new();
+        }
+        match content {
+            Some(content) if content > line + 1 => vec![title, String::new()],
+            _ => vec![title],
         }
     }
+
+    fn list(&mut self, node: Node<'_>, list: &NodeList, at: &Place) -> Vec<String> {
+        let mut lines = Vec::new();
+        for (i, item) in node.children().enumerate() {
+            if i > 0 && !list.tight {
+                lines.push(String::new());
+            }
+            let marker = match list.list_type {
+                ListType::Bullet => "- ".to_string(),
+                ListType::Ordered => format!("{}. ", list.start + i),
+            };
+            let container = Container::Item {
+                line: item.data().sourcepos.start.line,
+                width: self.item_width(item, at),
+            };
+            let content = self.children(item, &at.enter(container, marker.len()), list.tight);
+            lines.extend(prefixed(content, &marker, &" ".repeat(marker.len())));
+        }
+        lines
+    }
+
+    /// Its label stands before the first paragraph, as a checkbox does.
+    fn footnote(&mut self, node: Node<'_>, at: &Place) -> Vec<String> {
+        let line = node.data().sourcepos.start.line;
+        let starts_with_text = node.first_child().is_some_and(|child| {
+            matches!(child.data().value, NodeValue::Paragraph)
+                || child.data().sourcepos.start.line > line
+        });
+        if !starts_with_text {
+            return self.copied(node, at);
+        }
+        let content = self.children(node, &at.enter(Container::Footnote { line }, 4), false);
+        prefixed(content, "", "    ")
+    }
+
+    fn code(&mut self, node: Node<'_>, code: &NodeCodeBlock, at: &Place) -> Vec<String> {
+        if code.info.is_empty() {
+            return self.copied(node, at);
+        }
+        let line = node.data().sourcepos.start.line;
+        let opening = self.source.content_line(line, &at.inside);
+        let info = opening
+            .trim_matches([' ', '\t'])
+            .trim_start_matches(char::from(code.fence_char));
+        // Longer than any run in the code that could close it.
+        let runs = code.literal.lines().map(|line| {
+            let line = line.trim_start();
+            line.len() - line.trim_start_matches('`').len()
+        });
+        let longest = runs.max().unwrap_or(0);
+        let fence = "`".repeat((longest + 1).max(3));
+        let mut lines = vec![format!("{fence}{}", info.trim_start_matches([' ', '\t']))];
+        lines.extend(code.literal.lines().map(str::to_string));
+        lines.push(fence);
+        lines
+    }
+
+    fn table(&mut self, node: Node<'_>, table: &NodeTable, at: &Place) -> Vec<String> {
+        // The parser drops the extra cells, so the table is copied.
+        if let Some(row) = node.children().find(|row| self.has_extra_cells(row)) {
+            self.report(row, DiagKind::ExtraCells);
+            return self.copied(node, at);
+        }
+        let rows: Vec<Vec<String>> = node
+            .children()
+            .map(|row| {
+                row.children()
+                    .map(|cell| join(&self.words(cell, at)))
+                    .collect()
+            })
+            .collect();
+        table::layout(&rows, table)
+    }
+
+    /// True for a table row with cells beyond the header's.
+    fn has_extra_cells(&self, row: Node<'_>) -> bool {
+        let last = row.last_child();
+        let end = last.map_or(0, |cell| self.source.range(cell).end);
+        let rest = self.source.slice(end..self.source.range(row).end);
+        !matches!(rest.trim(), "" | "|")
+    }
+
+    /// The columns from where the containers around `item` leave off to
+    /// where its content starts.
+    fn item_width(&self, item: Node<'_>, at: &Place) -> usize {
+        match &item.data().value {
+            NodeValue::Item(item) => item.marker_offset + item.padding,
+            // comrak keeps no width for a task item. Its content starts at
+            // the checkbox, one column before the symbol in it.
+            NodeValue::TaskItem(task) => {
+                let symbol = task.symbol_sourcepos.start;
+                let line = self.source.line(symbol.line);
+                let content = self.source.content_line(symbol.line, &at.inside);
+                let to_checkbox = symbol.column.saturating_sub(2);
+                (to_checkbox + content.len()).saturating_sub(line.len())
+            }
+            _ => 0,
+        }
+    }
+}
+
+/// True when a blank line goes between two blocks. It always does, except
+/// in a tight list and between definitions, which stay as close as they are.
+pub(super) fn needs_blank_line(first: Node<'_>, second: Node<'_>, tight: bool) -> bool {
+    let definition = |node: Node<'_>| {
+        matches!(
+            node.data().value,
+            NodeValue::LinkReferenceDefinition(_) | NodeValue::FootnoteDefinition(_)
+        )
+    };
+    let may_touch = tight || definition(first) && definition(second);
+    !may_touch || first.data().sourcepos.end.line + 1 < second.data().sourcepos.start.line
+}
+
+/// True for text with inline HTML or math written across lines in it.
+fn has_multiline_html_or_math(block: Node<'_>) -> bool {
+    block.data().value.contains_inlines()
+        && block.descendants().any(|inline| {
+            let data = inline.data();
+            matches!(data.value, NodeValue::HtmlInline(_) | NodeValue::Math(_))
+                && data.sourcepos.start.line < data.sourcepos.end.line
+        })
+}
+
+/// `content` with `first` before its first line and `rest` before the others.
+/// Without content, the first prefix still gets a line.
+fn prefixed(mut content: Vec<String>, first: &str, rest: &str) -> Vec<String> {
+    if content.is_empty() {
+        content.push(String::new());
+    }
+    for (i, line) in content.iter_mut().enumerate() {
+        let prefix = if i == 0 { first } else { rest };
+        if line.is_empty() {
+            *line = prefix.trim_end().to_string();
+        } else {
+            line.insert_str(0, prefix);
+        }
+    }
+    content
 }

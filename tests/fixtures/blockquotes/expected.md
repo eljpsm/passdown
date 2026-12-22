@@ -34,8 +34,6 @@
 
 Two lists of the same type inside one quote:
 
-> - star bullet in quote
->
-> <!-- -->
+> * star bullet in quote
 >
 > - dash bullet in quote

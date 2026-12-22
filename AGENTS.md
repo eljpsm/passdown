@@ -9,6 +9,27 @@ subcommands (`fix`, `check`), two config options (`ignore`, `use_gitignore` in
 
 The style is deliberate and settled. Do not add configuration options for it.
 
+## How it formats
+
+It copies the author's text and rewrites only what the style names. Then it
+compares the page of each block before and after. A block whose page would
+change is left as written, with a note.
+
+- Prefer a block left as written over a special case. Add a case only for
+  something real documents do.
+- The comparison decides what is safe. Do not teach the writer what is dangerous
+  in Markdown. Ask the parser.
+- A rule that changes the page on purpose has to be declared in the comparison.
+
+## Tests
+
+Every fixture goes past one judge: same page, stable, no text lost. The judge
+shares no code with the comparison the formatter makes. Keep it that way, or a
+bug in one hides in the other. These tests are in `src/format/tests`. A test of
+one module's own parts stays in that module.
+
+- `make bless` rewrites the expected files. Read the diff before you commit it.
+
 ## Commands
 
 Common tasks live in the [Makefile](Makefile).

@@ -16,7 +16,7 @@ test:
 
 # Fixture harness only (tests/fixtures/*).
 test-format:
-	cargo test --bin passdown format::fixture_tests::fixtures
+	cargo test --bin passdown format::tests::fixtures
 
 # End-to-end binary tests (exit codes, config handling).
 test-cli:

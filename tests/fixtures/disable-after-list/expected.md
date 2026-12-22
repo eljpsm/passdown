@@ -1,14 +1,10 @@
-- a
-
-<!-- -->
+*   a
 
    <!-- passdown-disable -->
 keep   this
 <!-- passdown-enable -->
 
-- b
-
-<!-- -->
+*   b
 
    <!-- passdown-disable-file -->
 keep   this   too

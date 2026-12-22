@@ -1,6 +1,7 @@
 ---
-title: Some Document
+title: Some Document  
 tags: [a, b]
 ---
 
-The body starts here and gets formatted normally.
+The title keeps the spaces after it. The body starts here and gets formatted
+normally.

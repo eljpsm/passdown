@@ -1,11 +1,12 @@
-A paragraph left empty by punctuation normalization keeps its characters as
-references:
+References stay, and so do characters whose removal would leave a paragraph
+empty:
 
 &nbsp;
 
-&nbsp;&#x20;&#x2003;&#xA;&#x200B;
+   
+​
 
-&#x20;
+&#32;
 
 Between hard breaks:
 
@@ -14,7 +15,7 @@ Between hard breaks:
 
 In list items, a quote and a task item:
 
-- &nbsp;
+-  
 - b
 
 1. &nbsp;
@@ -29,7 +30,7 @@ Prose still converts them: here.
 
 Multi-line:
 
-&nbsp;&#xA;&#x20;
+&nbsp; &#32;
 
 Inside inline markup: *&nbsp;*, **&nbsp;**, ~~&nbsp;~~, ***&nbsp;***,
 [&nbsp;](https://example.com) and ![&nbsp;](a.png).

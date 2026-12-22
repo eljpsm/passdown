@@ -1,30 +1,30 @@
-//! The formatter: comrak as parser only, plus a hand-written serializer.
-//! The serializer keeps the original source lines alongside the AST so
-//! disable directives can be reproduced verbatim via sourcepos. See
-//! `state::Serializer` for the prefix stack and `inline::Chunk` with
-//! `wrap::wrap` for wrapping, the two invariants everything else hangs on.
+//! The formatter. It copies the author's text and rewrites only what the
+//! style names: whitespace, markers, and typed punctuation.
+//!
+//! `document` cuts a document into its top-level blocks. `block` and `inline`
+//! write each one, with the text that `source` finds. `page` says what a
+//! block looks like. A block that would look different once formatted is left
+//! as written, which is also what happens to every case the rules do not
+//! think of.
 
 mod block;
-mod code;
-mod directives;
-mod escape;
+mod document;
 mod inline;
-mod list;
 mod normalize;
-mod state;
+mod page;
+mod source;
 mod table;
-mod wrap;
 
 #[cfg(test)]
-mod fixture_tests;
+mod tests;
 
-use std::borrow::Cow;
+use std::collections::BTreeSet;
 
-use comrak::nodes::NodeValue;
 use comrak::{Arena, Options, parse_document};
 
-use crate::diagnostics::Diagnostic;
-use state::Serializer;
+use crate::diagnostics::{DiagKind, Diagnostic, Severity};
+use document::{Block, join, write_blocks};
+use page::pages;
 
 /// Formatted output plus diagnostics located against the input.
 pub(crate) struct FormatResult {
@@ -32,12 +32,155 @@ pub(crate) struct FormatResult {
     pub(crate) diagnostics: Vec<Diagnostic>,
 }
 
+/// Format one Markdown document. The output renders the same as the input,
+/// apart from the punctuation rule, and formats to itself.
+pub(crate) fn format_document(input: &str) -> FormatResult {
+    let text = clean_input(input);
+    let result = format_blocks(&text);
+    // `format_blocks` settles the blocks it changed. A block left as written
+    // has to be left as written the next time too, which can hang on its
+    // neighbors.
+    let any_left = result
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.kind == DiagKind::LeftAsWritten);
+    if any_left && format_blocks(&result.output).output != result.output {
+        return file_left_as_written(text, result.diagnostics);
+    }
+    result
+}
+
+/// Strip leading BOMs and normalize line endings to LF, so no line holds
+/// a `\r`. A missing last line ending stays missing: with one, an unclosed
+/// fence can gain a line.
+fn clean_input(input: &str) -> String {
+    let input = input.trim_start_matches('\u{feff}');
+    input.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// How often to go back to the source of blocks that come out wrong before
+/// giving up on the document.
+const ROUNDS: usize = 16;
+
+/// Write every block, then compare the page and go back to the source of
+/// each block that changed it, until none does.
+fn format_blocks(text: &str) -> FormatResult {
+    let arena = Arena::new();
+    let root = parse_document(&arena, text, &options(text));
+    let mut blocks = write_blocks(text, root);
+    let (output, _) = join(&blocks);
+    if output == text {
+        return finished(output, blocks);
+    }
+
+    let starts: Vec<usize> = blocks.iter().map(|block| block.line).collect();
+    let before = pages(text, root, &starts);
+    for round in 0..ROUNDS {
+        let (output, starts) = join(&blocks);
+        let bad = bad_blocks(&blocks, &before, &output, &starts);
+        if !bad.contains(&true) {
+            return finished(output, blocks);
+        }
+        let blamed = blame(&blocks, &bad, 1 << round);
+        if blamed.is_empty() {
+            break;
+        }
+        for i in blamed {
+            blocks[i].leave_as_written();
+        }
+    }
+    file_left_as_written(text.to_string(), all_diagnostics(blocks))
+}
+
+/// Tells for each block whether it came out wrong: its page is not the one it
+/// had `before`, or a second run would change it again. In `output` the
+/// blocks start on `starts`.
+fn bad_blocks(blocks: &[Block], before: &[String], output: &str, starts: &[usize]) -> Vec<bool> {
+    let arena = Arena::new();
+    let root = parse_document(&arena, output, &options(output));
+    let second_run = write_blocks(output, root);
+    let after = pages(output, root, starts);
+    let settled = |i: usize| {
+        second_run
+            .binary_search_by_key(&starts[i], |block| block.line)
+            .is_ok_and(|found| second_run[found].formatted == blocks[i].formatted)
+    };
+    (0..blocks.len())
+        .map(|i| before[i] != after[i] || blocks[i].changed() && !settled(i))
+        .collect()
+}
+
+/// Which blocks to go back on.
+///
+/// One block can turn others bad: the ones after it, or any that use a
+/// definition in it. So blame goes to the first `limit` changed blocks of the
+/// first `limit` runs of bad ones, and the caller starts with a limit of one.
+/// A run without changes waits for the others. If all are like that, the
+/// cause is a neighbor: the last changed block before the run, or else the
+/// first one after it.
+fn blame(blocks: &[Block], bad: &[bool], limit: usize) -> BTreeSet<usize> {
+    let changed = |&i: &usize| blocks[i].changed();
+    let all: Vec<usize> = (0..blocks.len()).collect();
+    let (with_changes, without): (Vec<&[usize]>, Vec<&[usize]>) = all
+        .chunk_by(|&a, &b| bad[a] == bad[b])
+        .filter(|run| bad[run[0]])
+        .partition(|run| run.iter().any(changed));
+
+    if with_changes.is_empty() {
+        let neighbor = |run: &&[usize]| {
+            let before = (0..run[0]).rev();
+            let after = run[0] + run.len()..blocks.len();
+            before.chain(after).find(changed)
+        };
+        return without.iter().take(limit).filter_map(neighbor).collect();
+    }
+    with_changes
+        .iter()
+        .take(limit)
+        .flat_map(|run| run.iter().copied().filter(changed).take(limit))
+        .collect()
+}
+
+fn finished(output: String, blocks: Vec<Block>) -> FormatResult {
+    FormatResult {
+        output,
+        diagnostics: all_diagnostics(blocks),
+    }
+}
+
+fn all_diagnostics(blocks: Vec<Block>) -> Vec<Diagnostic> {
+    blocks
+        .into_iter()
+        .flat_map(|block| block.diagnostics)
+        .collect()
+}
+
+/// The whole document as written, for when no single block is to blame.
+fn file_left_as_written(text: String, mut diagnostics: Vec<Diagnostic>) -> FormatResult {
+    diagnostics.retain(|diagnostic| diagnostic.severity() == Severity::Error);
+    diagnostics.insert(
+        0,
+        Diagnostic {
+            line: 1,
+            col: 1,
+            kind: DiagKind::FileLeftAsWritten,
+        },
+    );
+    FormatResult {
+        output: text,
+        diagnostics,
+    }
+}
+
 /// The parser configuration is part of passdown's output contract: only the
 /// extensions the fixed style supports, autolink off (bare URLs stay text),
 /// smart punctuation off (we enforce the exact reverse). The front matter
 /// delimiter comes from the document itself: `+++` (TOML) when the first
 /// line is exactly that, `---` (YAML) otherwise. comrak takes only one.
-fn comrak_options(input: &str) -> Options<'static> {
+///
+/// The parse options keep definitions and escapes in the tree, where the
+/// author wrote them. Without them source positions have gaps.
+fn options(input: &str) -> Options<'static> {
     let mut options = Options::default();
     options.extension.table = true;
     options.extension.footnotes = true;
@@ -45,156 +188,14 @@ fn comrak_options(input: &str) -> Options<'static> {
     options.extension.strikethrough = true;
     options.extension.alerts = true;
     options.extension.math_dollars = true;
-    let delimiter = if input.starts_with("+++\n") || input == "+++" {
+    let delimiter = if input.starts_with("+++\n") {
         "+++"
     } else {
         "---"
     };
     options.extension.front_matter_delimiter = Some(delimiter.to_string());
-    options
-}
-
-/// Format one Markdown document. Pure and deterministic: the same input
-/// always yields the same output. Formatting its own output is a no-op.
-/// The fixture harness asserts both.
-pub(crate) fn format_document(input: &str) -> FormatResult {
-    let cleaned = clean_input(input);
-    let arena = Arena::new();
-    let root = parse_document(&arena, &cleaned, &comrak_options(&cleaned));
-    let source_lines: Vec<&str> = cleaned.lines().collect();
-    let mut serializer = Serializer::new(source_lines);
-    directives::serialize_document(&mut serializer, root);
-    let diagnostics = std::mem::take(&mut serializer.diags);
-    FormatResult {
-        output: serializer.finish(),
-        diagnostics,
-    }
-}
-
-/// The folded labels of every footnote definition in `text`, used or not.
-pub(super) fn footnote_labels(text: &str) -> Vec<String> {
-    let arena = Arena::new();
-    let mut options = comrak_options(text);
+    options.parse.leave_link_reference_definitions = true;
     options.parse.leave_footnote_definitions = true;
-    let root = parse_document(&arena, text, &options);
-    root.descendants()
-        .filter_map(|node| match &node.data.borrow().value {
-            NodeValue::FootnoteDefinition(def) => Some(fold_label(&def.name)),
-            _ => None,
-        })
-        .collect()
-}
-
-/// A footnote label as comrak compares it: whitespace runs collapsed, case
-/// folded.
-pub(super) fn fold_label(label: &str) -> String {
-    let collapsed = label.split_whitespace().collect::<Vec<_>>().join(" ");
-    caseless::default_case_fold_str(&collapsed)
-}
-
-/// Strip a leading BOM and normalize line endings to LF before parsing, so
-/// sourcepos-based verbatim extraction never sees `\r`.
-fn clean_input(input: &str) -> Cow<'_, str> {
-    let input = input.strip_prefix('\u{feff}').unwrap_or(input);
-    if input.contains('\r') {
-        Cow::Owned(input.replace("\r\n", "\n").replace('\r', "\n"))
-    } else {
-        Cow::Borrowed(input)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crlf_input_is_normalized_to_lf() {
-        let result = format_document("para one\r\nwraps\r\n\r\npara two\r\n");
-        assert_eq!(result.output, "para one wraps\n\npara two\n");
-    }
-
-    #[test]
-    fn lone_carriage_returns_normalize_too() {
-        assert_eq!(format_document("a\rb\r").output, "a b\n");
-    }
-
-    #[test]
-    fn leading_bom_is_stripped() {
-        assert_eq!(format_document("\u{feff}# Title\n").output, "# Title\n");
-    }
-
-    #[test]
-    fn toml_front_matter_passes_through() {
-        let input = "+++\ntitle = \"Hugo post\"\n+++\n\nBody   text.\n";
-        let expected = "+++\ntitle = \"Hugo post\"\n+++\n\nBody text.\n";
-        assert_eq!(format_document(input).output, expected);
-    }
-
-    #[test]
-    fn unclosed_toml_fence_is_prose() {
-        let input = "+++\nnot front matter\n";
-        assert_eq!(format_document(input).output, "+++ not front matter\n");
-    }
-
-    #[test]
-    fn toml_fence_with_trailing_words_is_prose() {
-        let input = "+++ words here\nmore\n+++\n";
-        assert_eq!(format_document(input).output, "+++ words here more +++\n");
-    }
-
-    #[test]
-    fn yaml_front_matter_still_passes_through() {
-        let input = "---\ntitle: post\n---\n\nBody.\n";
-        assert_eq!(format_document(input).output, input);
-    }
-
-    #[test]
-    fn inline_math_is_not_escaped() {
-        let input = "Inline $x_i + y_2$ prose.\n";
-        assert_eq!(format_document(input).output, input);
-    }
-
-    #[test]
-    fn display_math_block_form_is_preserved() {
-        let input = "$$\n\\sum_{i=0}^n x_i\n$$\n";
-        assert_eq!(format_document(input).output, input);
-    }
-
-    #[test]
-    fn single_line_display_math_stays_inline() {
-        // Not expanded to the block form: content moved onto its own line
-        // could interrupt the paragraph on reparse (see sole_display_math).
-        assert_eq!(format_document("$$- x$$\n").output, "$$- x$$\n");
-        assert_eq!(format_document("$$a + b$$\n").output, "$$a + b$$\n");
-    }
-
-    #[test]
-    fn indented_code_gets_its_own_diagnostic() {
-        use crate::diagnostics::DiagKind;
-        let indented = format_document("    code\n");
-        assert_eq!(indented.output, "    code\n");
-        assert!(matches!(
-            indented.diagnostics[..],
-            [Diagnostic {
-                kind: DiagKind::IndentedCodeBlock,
-                ..
-            }]
-        ));
-
-        let fence = format_document("```\ncode\n```\n");
-        assert_eq!(fence.output, "```\ncode\n```\n");
-        assert!(matches!(
-            fence.diagnostics[..],
-            [Diagnostic {
-                kind: DiagKind::MissingCodeLanguage,
-                ..
-            }]
-        ));
-    }
-
-    #[test]
-    fn dollar_amounts_stay_prose() {
-        let input = "costs $5 and $10 today\n";
-        assert_eq!(format_document(input).output, input);
-    }
+    options.parse.escaped_char_spans = true;
+    options
 }

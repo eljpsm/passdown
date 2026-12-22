@@ -9,3 +9,12 @@ A table with a pipe in a cell and CJK width:
 | --- | --- |
 | pipe | a \| b |
 | 中文字 | wide |
+
+A cell, or the text in its markup, that starts with an escaped pipe:
+
+| a | b |
+|---|---|
+| \| x | y |
+| **\|** | or |
+| <code>\|\|</code> | [\|](/u) |
+| `x`\|`y` | either |
