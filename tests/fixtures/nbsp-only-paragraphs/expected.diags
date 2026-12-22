@@ -1,1 +1,3 @@
+input.md:6:1: note: left as written, formatting would change the page
+input.md:18:1: note: left as written, formatting would change the page
 input.md:29:27: note: non-ASCII punctuation '\u{a0}' (replaced with " ")

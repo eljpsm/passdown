@@ -1,22 +1,22 @@
 Tab then spaces:
 
-    foo
+	foo
     bar
 
 Spaces then tab:
 
     foo
-    bar
+	bar
 
 >     quoted foo
->       quoted bar
+>   	quoted bar
 
 1. Partial tab:
 
-        listed foo
+    	listed foo
 
-A longer closing fence is redrawn to match the opening fence:
+A longer closing fence stays:
 
 ~~~
 tilde content
-~~~
+~~~~~

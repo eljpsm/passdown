@@ -1,0 +1,7 @@
+input.md:1:84: note: non-ASCII punctuation '\u{a0}' (replaced with " ")
+input.md:3:12: note: non-ASCII punctuation '\u{a0}' (replaced with " ")
+input.md:6:7: note: non-ASCII punctuation '\u{a0}' (replaced with " ")
+input.md:7:4: note: non-ASCII punctuation '\u{a0}' (replaced with " ")
+input.md:9:12: note: non-ASCII punctuation '\u{a0}' (replaced with " ")
+input.md:11:4: note: non-ASCII punctuation '\u{a0}' (replaced with " ")
+input.md:13:8: note: non-ASCII punctuation '\u{2003}' (replaced with " ")

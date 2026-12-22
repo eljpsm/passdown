@@ -1,376 +1,317 @@
-use comrak::nodes::{AstNode, NodeValue};
+//! Inline content as words copied from the source, and lines filled with
+//! them. The only characters written here that the author did not type are
+//! emphasis markers, the hard break backslash and ASCII punctuation.
+
+use std::ops::Range;
+
+use comrak::nodes::{Node, NodeValue};
+use comrak::{Arena, parse_document};
 use unicode_width::UnicodeWidthStr;
 
 use crate::diagnostics::{DiagKind, Diagnostic};
 
-use super::escape::escape_text_into;
-use super::normalize;
+use super::normalize::normalize;
+use super::options;
+use super::page::tag_name;
+use super::source::{Container, Source};
 
-/// An unbreakable unit of wrapped output. Breaks are only allowed between
-/// chunks; `break_after` forces one (hard line break).
-#[derive(Debug, Clone)]
-pub struct Chunk {
-    pub text: String,
-    pub break_after: bool,
+/// Text no line break can go into.
+pub(super) struct Word {
+    text: String,
+    /// A hard break follows.
+    hard: bool,
 }
 
-impl Chunk {
-    pub fn width(&self) -> usize {
-        self.text.width()
+impl Word {
+    fn new(text: &str) -> Self {
+        Word {
+            text: text.to_string(),
+            hard: false,
+        }
     }
 }
 
-/// Accumulates chunks while walking inlines. `glue == true` means the next
-/// piece of text attaches to the last chunk instead of starting a new one;
-/// spaces (and soft breaks) reset it.
-pub struct ChunkBuilder {
-    chunks: Vec<Chunk>,
+/// Collects the inline content of one block as words.
+pub(super) struct Words<'a, 's> {
+    source: &'a Source<'s>,
+    inside: &'a [Container],
+    diagnostics: &'a mut Vec<Diagnostic>,
+    words: Vec<Word>,
+    /// No whitespace since the last word, so the next piece belongs to it.
     glue: bool,
+    /// In a `<code>` or `<kbd>` the author wrote as HTML.
+    literal: bool,
 }
 
-impl ChunkBuilder {
-    pub fn new() -> Self {
-        ChunkBuilder {
-            chunks: Vec::new(),
+impl<'a, 's> Words<'a, 's> {
+    pub(super) fn new(
+        source: &'a Source<'s>,
+        inside: &'a [Container],
+        diagnostics: &'a mut Vec<Diagnostic>,
+    ) -> Self {
+        Words {
+            source,
+            inside,
+            diagnostics,
+            words: Vec::new(),
             glue: false,
+            literal: false,
         }
     }
 
-    fn piece(&mut self, text: &str) {
-        self.piece_with(|buf| buf.push_str(text));
+    pub(super) fn of(mut self, block: Node<'_>) -> Vec<Word> {
+        self.children(block);
+        self.words
     }
 
-    /// Write a piece straight into the chunk it lands in.
-    fn piece_with(&mut self, write: impl FnOnce(&mut String)) {
-        if self.glue
-            && let Some(last) = self.chunks.last_mut()
-            && !last.break_after
-        {
-            write(&mut last.text);
-        } else {
-            let mut text = String::new();
-            write(&mut text);
-            self.chunks.push(Chunk {
-                text,
-                break_after: false,
-            });
-        }
-        self.glue = true;
-    }
-
-    fn space(&mut self) {
-        self.glue = false;
-    }
-
-    /// Opening delimiter: attaches to the first word that follows.
-    fn open(&mut self, delim: &str) {
-        self.piece(delim);
-    }
-
-    /// Closing delimiter: always attaches to the last chunk.
-    fn close(&mut self, delim: &str) {
-        self.glue = true;
-        self.piece(delim);
-    }
-
-    fn hard_break(&mut self) {
-        self.glue = true;
-        self.piece("\\");
-        if let Some(last) = self.chunks.last_mut() {
-            last.break_after = true;
-        }
-        self.glue = false;
-    }
-
-    pub fn finish(self) -> Vec<Chunk> {
-        self.chunks
-    }
-}
-
-/// Flatten the inline children of a block node into wrap-ready chunks.
-/// Prose text passes through ASCII punctuation normalization, reporting each
-/// converted character as a Note diagnostic. A line that normalization would
-/// leave empty is written as character references instead (see
-/// `walk_inlines`).
-pub fn collect_chunks<'a>(node: &'a AstNode<'a>, diags: &mut Vec<Diagnostic>) -> Vec<Chunk> {
-    let mut builder = ChunkBuilder::new();
-    let children: Vec<_> = node.children().collect();
-    let lines = children.split(|n| matches!(n.data.borrow().value, NodeValue::LineBreak));
-    for (i, line) in lines.enumerate() {
-        if i > 0 {
-            builder.hard_break();
-        }
-        walk_inlines(&mut builder, line, diags);
-    }
-    builder.finish()
-}
-
-/// Walk sibling inlines. Normalization and whitespace splitting can leave
-/// text that renders, such as an `&nbsp;` line or `*&nbsp;*`, with nothing
-/// in it, which drops it or changes it on reparse. Such text keeps its
-/// characters as references, and so is not normalized.
-fn walk_inlines<'a>(b: &mut ChunkBuilder, nodes: &[&'a AstNode<'a>], diags: &mut Vec<Diagnostic>) {
-    if is_blank(nodes) {
-        references(b, nodes);
-    } else {
-        for &node in nodes {
-            walk(b, node, diags);
+    fn children(&mut self, parent: Node<'_>) {
+        for node in parent.children() {
+            self.inline(node);
         }
     }
-}
 
-/// True when the nodes are text that normalization and whitespace splitting
-/// leave empty. Any other inline, a nested emphasis included, renders on its
-/// own and makes them not blank.
-fn is_blank<'a>(nodes: &[&'a AstNode<'a>]) -> bool {
-    let mut any_text = false;
-    for node in nodes.iter().flat_map(|n| n.descendants()) {
-        match &node.data.borrow().value {
-            NodeValue::Text(literal) => {
-                if normalize::normalize(literal)
-                    .0
-                    .split_whitespace()
-                    .next()
-                    .is_some()
-                {
-                    return false;
+    fn inline(&mut self, node: Node<'_>) {
+        let range = self.source.range(node);
+        match &node.data().value {
+            NodeValue::Text(_) => self.prose(node, range),
+            NodeValue::SoftBreak => self.glue = false,
+            NodeValue::LineBreak => {
+                self.attach("\\");
+                self.glue = false;
+                if let Some(word) = self.words.last_mut() {
+                    word.hard = true;
                 }
-                any_text = true;
             }
-            NodeValue::SoftBreak | NodeValue::LineBreak => {}
-            _ => return false,
+            NodeValue::Emph(_) if touches_emphasis(node) => self.emphasis(node, "_"),
+            NodeValue::Emph(_) => self.emphasis(node, "*"),
+            NodeValue::Strong(_) => self.emphasis(node, "**"),
+            NodeValue::Escaped => self.push(self.source.slice(range)),
+            NodeValue::HtmlInline(tag) => {
+                let name = tag_name(tag.trim_start_matches(['<', '/']));
+                if matches!(name.to_ascii_lowercase().as_str(), "code" | "kbd") {
+                    self.literal = !tag.starts_with("</");
+                }
+                self.push(self.source.slice(range));
+            }
+            // The rest is copied, but links and the like hold prose.
+            _ => match (node.first_child(), node.last_child()) {
+                (Some(first), Some(last)) => {
+                    let first = self.source.range(first).start;
+                    let last = self.source.range(last).end;
+                    let before = self.source.joined(range.start..first, self.inside);
+                    let after = self.source.joined(last..range.end, self.inside);
+                    self.enclose(node, &before, &after);
+                }
+                _ => self.push(&self.source.joined(range, self.inside)),
+            },
         }
     }
-    any_text
-}
 
-/// Write the nodes' text as character references. Whitespace and soft
-/// breaks become references too: a literal space would merge with the text
-/// around it on reparse and read differently.
-fn references<'a>(b: &mut ChunkBuilder, nodes: &[&'a AstNode<'a>]) {
-    for node in nodes.iter().flat_map(|n| n.descendants()) {
-        match &node.data.borrow().value {
-            NodeValue::Text(literal) => {
-                b.piece(&literal.chars().map(reference).collect::<String>());
-            }
-            NodeValue::SoftBreak => b.piece(&reference('\n')),
-            NodeValue::LineBreak => b.hard_break(),
-            _ => {}
-        }
+    /// In a bare URL the markers are part of the address, and stay. The URL
+    /// of a link or a tag before them has ended with its `)` or `>`.
+    fn emphasis(&mut self, node: Node<'_>, marker: &str) {
+        let start = self.source.range(node).start;
+        let typed = self.source.slice(start..start + marker.len());
+        let in_url = self.glue
+            && self
+                .words
+                .last()
+                .and_then(|word| word.text.rsplit(['>', ')']).next())
+                .is_some_and(|text| text.contains("://"));
+        let marker = if in_url { typed } else { marker };
+        self.enclose(node, marker, marker);
     }
-}
 
-/// A character reference for `ch`.
-fn reference(ch: char) -> String {
-    if ch == '\u{a0}' {
-        "&nbsp;".to_string()
-    } else {
-        format!("&#x{:X};", u32::from(ch))
+    /// Add what is in `node` between two markers.
+    fn enclose(&mut self, node: Node<'_>, before: &str, after: &str) {
+        self.push(before);
+        self.children(node);
+        self.attach(after);
     }
-}
 
-/// Inline content joined on single spaces, for contexts that never wrap
-/// (headings, table cells).
-pub fn collect_text<'a>(node: &'a AstNode<'a>, diags: &mut Vec<Diagnostic>) -> String {
-    let chunks = collect_chunks(node, diags);
-    chunks
-        .iter()
-        .map(|c| c.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn walk<'a>(b: &mut ChunkBuilder, node: &'a AstNode<'a>, diags: &mut Vec<Diagnostic>) {
-    match &node.data.borrow().value {
-        NodeValue::Text(literal) => {
-            let sourcepos = node.data.borrow().sourcepos;
-            let (normalized, occurrences) = normalize::normalize(literal);
-            for occ in occurrences {
-                diags.push(Diagnostic {
-                    line: sourcepos.start.line,
-                    col: sourcepos.start.column + occ.char_offset,
-                    kind: DiagKind::NonAsciiPunct {
-                        ch: occ.ch,
-                        replacement: occ.replacement,
-                    },
-                });
-            }
-            text(b, &normalized);
+    fn prose(&mut self, node: Node<'_>, range: Range<usize>) {
+        let start = node.data().sourcepos.start;
+        let typed = self.source.slice(range);
+        if self.literal {
+            return self.push(typed);
         }
-        NodeValue::SoftBreak => b.space(),
-        NodeValue::LineBreak => b.hard_break(),
-        NodeValue::Code(code) => b.piece(&code_span(&code.literal)),
-        NodeValue::Emph(_) => {
-            b.open("*");
-            walk_inlines(b, &node.children().collect::<Vec<_>>(), diags);
-            b.close("*");
+        let (text, replaced) = normalize(typed);
+        if !replaced.is_empty() {
+            // comrak counts columns in bytes.
+            let before = self
+                .source
+                .line(start.line)
+                .get(..start.column.saturating_sub(1));
+            let column = before.unwrap_or_default().chars().count() + 1;
+            let notes = replaced.into_iter().map(|occurrence| Diagnostic {
+                line: start.line,
+                col: column + occurrence.char_offset,
+                kind: DiagKind::NonAsciiPunct {
+                    ch: occurrence.ch,
+                    replacement: occurrence.replacement,
+                },
+            });
+            self.diagnostics.extend(notes);
         }
-        NodeValue::Strong(_) => {
-            b.open("**");
-            walk_inlines(b, &node.children().collect::<Vec<_>>(), diags);
-            b.close("**");
-        }
-        NodeValue::Strikethrough(_) => {
-            b.open("~~");
-            walk_inlines(b, &node.children().collect::<Vec<_>>(), diags);
-            b.close("~~");
-        }
-        NodeValue::Link(link) => {
-            if let Some(auto) = autolink(node, &link.url) {
-                b.piece(&auto);
-            } else {
-                b.open("[");
-                walk_inlines(b, &node.children().collect::<Vec<_>>(), diags);
-                b.close(&format!("]({})", destination(&link.url, &link.title)));
+        for (i, word) in text.split([' ', '\t']).enumerate() {
+            self.glue &= i == 0;
+            if !word.is_empty() {
+                self.push(word);
             }
         }
-        NodeValue::Image(link) => {
-            b.open("![");
-            walk_inlines(b, &node.children().collect::<Vec<_>>(), diags);
-            b.close(&format!("]({})", destination(&link.url, &link.title)));
+    }
+
+    /// Add a piece that would look lost at the start of a line. A space before
+    /// it stays, and no line break goes there.
+    fn attach(&mut self, piece: &str) {
+        if let Some(word) = self.words.last_mut()
+            && !self.glue
+            && !word.hard
+        {
+            word.text.push(' ');
+            self.glue = true;
         }
-        NodeValue::Math(math) => b.piece(&math_span(&math.literal, math.display_math)),
-        NodeValue::FootnoteReference(footnote) => {
-            b.piece(&format!("[^{}]", footnote.name));
+        self.push(piece);
+    }
+
+    fn push(&mut self, piece: &str) {
+        match self.words.last_mut() {
+            Some(word) if self.glue => word.text.push_str(piece),
+            _ => self.words.push(Word::new(piece)),
         }
-        NodeValue::HtmlInline(literal) => b.piece(literal),
-        // Anything unexpected: recurse so no content is silently dropped.
-        _ => {
-            walk_inlines(b, &node.children().collect::<Vec<_>>(), diags);
-        }
+        self.glue = true;
     }
 }
 
-/// Split a text run into word chunks. Edge whitespace matters: it breaks the
-/// glue that would otherwise attach the first/last word to a neighboring
-/// inline's delimiter (`*em* word` vs `*em*word`).
-fn text(b: &mut ChunkBuilder, literal: &str) {
-    if literal.chars().next().is_some_and(char::is_whitespace) {
-        b.space();
-    }
-    for (i, word) in literal.split_whitespace().enumerate() {
-        if i > 0 {
-            b.space();
-        }
-        b.piece_with(|buf| escape_text_into(buf, word));
-    }
-    if literal.chars().last().is_some_and(char::is_whitespace) {
-        b.space();
-    }
+/// True for emphasis next to the marker of another, or of what it is in. A
+/// `*` would join it.
+fn touches_emphasis(node: Node<'_>) -> bool {
+    let sides = [node.previous_sibling(), node.next_sibling()];
+    sides.iter().any(|side| {
+        side.or(node.parent()).is_some_and(|near| {
+            matches!(near.data().value, NodeValue::Emph(_) | NodeValue::Strong(_))
+        })
+    })
 }
 
-/// A CommonMark autolink round-trips as a Link whose only child is a Text
-/// equal to the URL (or the URL minus a `mailto:` prefix). The URL must
-/// carry a real URI scheme: `<...>` around a bare relative path is raw HTML
-/// on reparse, not a link.
-fn autolink<'a>(node: &'a AstNode<'a>, url: &str) -> Option<String> {
-    let first = node.first_child()?;
-    if first.next_sibling().is_some() {
-        return None;
-    }
-    let data = first.data.borrow();
-    let NodeValue::Text(literal) = &data.value else {
-        return None;
+pub(super) fn join(words: &[Word]) -> String {
+    let words: Vec<&str> = words.iter().map(|word| word.text.as_str()).collect();
+    words.join(" ")
+}
+
+/// How many places to try for one line break. A line of 80 columns has at
+/// most 40, so this goes well past its end before giving up.
+const TRIES: usize = 100;
+
+/// Fill lines of at most `width` columns, the first one after `lead`: a
+/// checkbox or the label of a footnote. A line break never changes what the
+/// text is: where the next line would open a block, the break moves to an
+/// earlier word, or to a later one when no earlier one will do. A word that
+/// ends in a backslash is left to the page comparison.
+pub(super) fn fill(lead: &str, words: &[Word], width: usize) -> Vec<String> {
+    let is_label = lead.starts_with("[^");
+    // GitHub needs text on the line of a checkbox, so no break goes here.
+    let lead = match lead {
+        "" => String::new(),
+        _ => format!("{lead} "),
     };
-    if (literal == url && has_uri_scheme(url)) || url.strip_prefix("mailto:") == Some(literal) {
-        Some(format!("<{literal}>"))
-    } else {
-        None
+    // A label stands where the other lines have their indent.
+    let first_width = if is_label { width + 4 } else { width };
+    let first_room = first_width.saturating_sub(lead.width());
+
+    let mut lines = Vec::new();
+    let mut rest = words;
+    while !rest.is_empty() {
+        let is_first = lines.is_empty();
+        let (lead, room) = if is_first {
+            (lead.as_str(), first_room)
+        } else {
+            ("", width)
+        };
+        // Only the first line can open a block with its own start, so the
+        // others are checked as text. So is one with a label, which opens a
+        // footnote on purpose.
+        let start = if is_first && !is_label { lead } else { "x " };
+
+        let fitting = count_fitting(rest, room);
+        let counts = (1..=fitting).rev().chain(fitting + 1..=rest.len());
+        let count = counts
+            .take(TRIES)
+            .find(|&count| {
+                let (line, after) = rest.split_at(count);
+                can_break(start, line, after, width)
+            })
+            .unwrap_or(rest.len());
+        let (line, after) = rest.split_at(count);
+        lines.push(format!("{lead}{}", join(line)));
+        rest = after;
     }
+    lines
 }
 
-/// CommonMark autolink scheme: 2-32 chars, a letter followed by letters,
-/// digits, `+`, `-`, or `.`, terminated by `:`.
-fn has_uri_scheme(url: &str) -> bool {
-    let Some(colon) = url.find(':') else {
-        return false;
-    };
-    let scheme = &url[..colon];
-    (2..=32).contains(&scheme.len())
-        && scheme
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_alphabetic())
-        && scheme
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
-}
-
-/// Minimal-but-sufficient backtick delimiters and padding for a code span.
-pub fn code_span(literal: &str) -> String {
-    let literal = literal.replace('\n', " ");
-    let longest_run = literal.split(|c| c != '`').map(str::len).max().unwrap_or(0);
-    let delim = "`".repeat(longest_run + 1);
-    let needs_pad = literal.starts_with('`')
-        || literal.ends_with('`')
-        || ((literal.starts_with(' ') || literal.ends_with(' '))
-            && literal.chars().any(|c| c != ' '));
-    if needs_pad {
-        format!("{delim} {literal} {delim}")
-    } else {
-        format!("{delim}{literal}{delim}")
+/// How many of `words` fit on a line of `width` columns, at least one.
+fn count_fitting(words: &[Word], width: usize) -> usize {
+    let mut used = words[0].text.width();
+    let mut count = 1;
+    while count < words.len() && !words[count - 1].hard {
+        used += 1 + words[count].text.width();
+        if used > width {
+            break;
+        }
+        count += 1;
     }
+    count
 }
 
-/// A math span, verbatim inside its dollar delimiters. Math is never
-/// escaped or punctuation-normalized; newlines flatten to spaces so the
-/// span stays one unbreakable chunk.
-pub fn math_span(literal: &str, display: bool) -> String {
-    let literal = literal.replace('\n', " ");
-    let delim = if display { "$$" } else { "$" };
-    format!("{delim}{literal}{delim}")
-}
-
-/// Link/image destination plus optional title, ready to sit inside `(...)`.
-fn destination(url: &str, title: &str) -> String {
-    let dest = if url.is_empty() {
-        "<>".to_string()
-    } else if url.chars().any(char::is_whitespace) {
-        format!("<{}>", url.replace('<', "\\<").replace('>', "\\>"))
-    } else {
-        url.replace('(', "\\(").replace(')', "\\)")
-    };
-    if title.is_empty() {
-        dest
-    } else {
-        let escaped = title.replace('\\', "\\\\").replace('"', "\\\"");
-        format!("{dest} \"{escaped}\"")
+/// True when a line that begins with `start` can end between `line` and
+/// `rest`.
+fn can_break(start: &str, line: &[Word], rest: &[Word], width: usize) -> bool {
+    if rest.is_empty() || line.last().is_some_and(|word| word.hard) {
+        return true;
     }
+    let next = &rest[..count_fitting(rest, width)];
+    is_one_paragraph(&format!("{start}{}", join(line)), &join(next))
+}
+
+/// True when the parser reads the two lines as one paragraph.
+fn is_one_paragraph(line: &str, next: &str) -> bool {
+    let arena = Arena::new();
+    let root = parse_document(&arena, &format!("{line}\n{next}\n"), &options(""));
+    let is_paragraph = |block: Node<'_>| matches!(block.data().value, NodeValue::Paragraph);
+    root.children().count() == 1 && root.first_child().is_some_and(is_paragraph)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn code_span_delimiters_grow_past_content() {
-        assert_eq!(code_span("plain"), "`plain`");
-        assert_eq!(code_span("a`b"), "``a`b``");
-        assert_eq!(code_span("a``b"), "```a``b```");
+    fn lines(text: &str, width: usize) -> Vec<String> {
+        let words: Vec<Word> = text.split(' ').map(Word::new).collect();
+        fill("", &words, width)
     }
 
     #[test]
-    fn code_span_padding_rules() {
-        assert_eq!(code_span("`lead"), "`` `lead ``");
-        assert_eq!(code_span("trail`"), "`` trail` ``");
-        assert_eq!(code_span(" spaced "), "`  spaced  `");
-        assert_eq!(code_span(" "), "` `");
-        assert_eq!(code_span("multi\nline"), "`multi line`");
+    fn fills_by_display_width() {
+        assert_eq!(lines("aa bb cc", 5), ["aa bb", "cc"]);
+        assert_eq!(
+            lines("\u{4e2d}\u{6587} \u{5b57}", 6),
+            ["\u{4e2d}\u{6587}", "\u{5b57}"]
+        );
+        assert_eq!(lines("a toolongword b", 4), ["a", "toolongword", "b"]);
     }
 
     #[test]
-    fn math_span_forms() {
-        assert_eq!(math_span("x_i + y", false), "$x_i + y$");
-        assert_eq!(math_span("a + b", true), "$$a + b$$");
-        assert_eq!(math_span("a\n+ b", false), "$a + b$");
+    fn a_line_never_opens_a_block() {
+        assert_eq!(lines("aa bb - cc", 5), ["aa", "bb -", "cc"]);
+        assert_eq!(lines("aa bb # cc", 5), ["aa", "bb #", "cc"]);
+        assert_eq!(lines("aa bb 1. cc", 5), ["aa", "bb 1.", "cc"]);
+        assert_eq!(lines("aa bb === cc", 6), ["aa bb", "=== cc"]);
+        assert_eq!(lines("aa bb ===", 5), ["aa", "bb ==="]);
     }
 
     #[test]
-    fn destination_forms() {
-        assert_eq!(destination("http://x", ""), "http://x");
-        assert_eq!(destination("a b", ""), "<a b>");
-        assert_eq!(destination("", ""), "<>");
-        assert_eq!(destination("x(1)", ""), "x\\(1\\)");
-        assert_eq!(destination("u", "a \"b\""), "u \"a \\\"b\\\"\"");
+    fn a_break_can_move_later() {
+        assert_eq!(lines("aa - - bb", 4), ["aa - -", "bb"]);
+        assert_eq!(lines("<b> aa bb", 4), ["<b> aa", "bb"]);
     }
 }

@@ -136,6 +136,41 @@ fn indented_code_is_unfixable() {
 }
 
 #[test]
+fn fix_reports_lines_of_the_file_it_wrote() {
+    let tree = TempTree::new("new-lines");
+    tree.write("doc.md", "# Title\n```\ncode\n```\n");
+    let fix = tree.run(&["fix", "doc.md"]);
+    assert_eq!(code(&fix), 1);
+    assert_eq!(tree.read("doc.md"), "# Title\n\n```\ncode\n```\n");
+    assert!(stderr(&fix).contains("doc.md:3:1: error"));
+}
+
+#[test]
+fn failed_write_outranks_an_error_in_the_file() {
+    let tree = TempTree::new("failed-write");
+    let path = tree.write("doc.md", "# Title\n```\ncode\n```\n");
+    std::fs::hard_link(&path, path.with_file_name("other.txt")).unwrap();
+    let fix = tree.run(&["fix", "doc.md"]);
+    assert_eq!(code(&fix), 2);
+    // The file did not change, so neither do its lines.
+    assert!(stderr(&fix).contains("doc.md:2:1: error"));
+}
+
+#[test]
+fn block_left_as_written_is_reported_but_passes() {
+    let tree = TempTree::new("as-written");
+    let text = "Prose.\n\n| a |\n|---|\n| 1 | 2 |\n";
+    tree.write("doc.md", text);
+
+    for command in ["check", "fix"] {
+        let output = tree.run(&[command, "."]);
+        assert_eq!(code(&output), 0);
+        assert!(stderr(&output).contains("doc.md:5:1: note: table left as written"));
+    }
+    assert_eq!(tree.read("doc.md"), text);
+}
+
+#[test]
 fn missing_path_is_operational_error() {
     let tree = TempTree::new("nopath");
     let missing = tree.run(&["check", "nope.md"]);
@@ -200,6 +235,16 @@ fn invalid_ignore_glob_fails_before_discovery() {
     assert_eq!(code(&check), 2);
     assert!(stderr(&check).contains("invalid ignore glob"));
     assert!(stdout(&check).is_empty());
+}
+
+#[test]
+fn negated_ignore_glob_is_refused() {
+    let tree = TempTree::new("negated-glob");
+    tree.write("passdown.toml", "ignore = [\"*.md\", \"!a.md\"]\n");
+    tree.write("a.md", "messy   text\n");
+    let check = tree.run(&["check"]);
+    assert_eq!(code(&check), 2);
+    assert!(stderr(&check).contains("\"!a.md\" in passdown.toml: negation is not supported"));
 }
 
 #[test]

@@ -1,0 +1,42 @@
+# Check real documents when the parser changes.
+name: corpus
+
+permissions:
+  contents: read
+  # See https://github.com/nix-community/cache-nix-action#single-step-for-restore-and-save
+  actions: write
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [Cargo.toml]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  corpus:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # The merge commit and its parents, to compare with the base.
+          fetch-depth: 2
+
+      # Cargo.toml pins the exact version, so a new one shows there.
+      - name: did comrak change
+        id: comrak
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] ||
+            [ -n "$(git diff -G'^comrak ' --name-only HEAD^1 -- Cargo.toml)" ]; then
+            echo "changed=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      - uses: ./.github/actions/setup
+        if: steps.comrak.outputs.changed == 'true'
+
+      - name: corpus
+        if: steps.comrak.outputs.changed == 'true'
+        run: nix develop --command make corpus

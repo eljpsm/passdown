@@ -19,14 +19,13 @@ block cannot join the checkbox line:
   -
 
 - [ ]
-
   > quote
 
 Looseness that comes only from the blank after the checkbox:
 
 - [ ]
 
-  ***
+  ---
 
 - b
 

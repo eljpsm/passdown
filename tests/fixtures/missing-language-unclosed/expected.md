@@ -6,8 +6,6 @@ An unclosed fence in a list item keeps its lines:
   x1
   x2
 
-  ```
-
 - b
 
 In a quote:
@@ -16,7 +14,6 @@ In a quote:
 > q1
 >
 > q2
-> ```
 
 In an alert:
 
@@ -24,11 +21,8 @@ In an alert:
 > ```
 > n1
 >
-> ```
 
 In a footnote[^1].
-
-After the footnote.
 
 [^1]: Foot
 
@@ -36,4 +30,10 @@ After the footnote.
     f1
     f2
 
-    ```
+After the footnote.
+
+At the end of the file:
+
+```
+x1
+

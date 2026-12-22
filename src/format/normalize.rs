@@ -1,10 +1,10 @@
-//! The fixed Unicode-to-ASCII punctuation table. Applied to prose text nodes
-//! only, never to code spans, code blocks, HTML, front matter, or link
-//! destinations.
+//! The fixed Unicode-to-ASCII punctuation table. The writer applies it to prose
+//! only, never to code, HTML, front matter or link destinations. `page` applies
+//! it to all text it compares.
 
 /// The ASCII replacement for a typographic character, or `None` if the
 /// character is fine as-is.
-pub fn replacement(ch: char) -> Option<&'static str> {
+fn replacement(ch: char) -> Option<&'static str> {
     match ch {
         // double quotes: “ ” „ ‟
         '\u{201C}' | '\u{201D}' | '\u{201E}' | '\u{201F}' => Some("\""),
@@ -25,14 +25,14 @@ pub fn replacement(ch: char) -> Option<&'static str> {
 }
 
 /// One occurrence found in a text run: character offset plus what replaced it.
-pub struct Occurrence {
-    pub char_offset: usize,
-    pub ch: char,
-    pub replacement: &'static str,
+pub(super) struct Occurrence {
+    pub(super) char_offset: usize,
+    pub(super) ch: char,
+    pub(super) replacement: &'static str,
 }
 
 /// Rewrite `text` through the table, reporting each occurrence.
-pub fn normalize(text: &str) -> (String, Vec<Occurrence>) {
+pub(super) fn normalize(text: &str) -> (String, Vec<Occurrence>) {
     // The table only maps non-ASCII characters, so ASCII text (nearly all
     // input) can skip the per-char walk.
     if text.is_ascii() {
@@ -61,7 +61,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn table_covers_the_usual_suspects() {
+    fn typographic_characters_become_ascii() {
         let (out, occ) = normalize("“curly” and ‘single’, wait… A—B and A–B plus\u{00A0}nbsp");
         assert_eq!(
             out,
@@ -71,14 +71,14 @@ mod tests {
     }
 
     #[test]
-    fn plain_ascii_untouched() {
+    fn plain_ascii_is_untouched() {
         let (out, occ) = normalize("nothing special here");
         assert_eq!(out, "nothing special here");
         assert!(occ.is_empty());
     }
 
     #[test]
-    fn removals() {
+    fn invisible_characters_are_removed() {
         let (out, _) = normalize("soft\u{00AD}hyphen zero\u{200B}width");
         assert_eq!(out, "softhyphen zerowidth");
     }

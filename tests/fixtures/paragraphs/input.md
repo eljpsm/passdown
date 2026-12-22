@@ -1,6 +1,6 @@
 This is a paragraph
 with awkward
-line breaks that should be re-flowed into lines that fill up to eighty columns, because the output must be a pure function of the content and not of the author's incidental formatting.
+line breaks that should be re-flowed into lines that fill up to eighty columns, because where the author happened to break them says nothing about the text.
 
 Short paragraph.
 

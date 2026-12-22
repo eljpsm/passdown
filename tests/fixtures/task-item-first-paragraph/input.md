@@ -30,8 +30,8 @@ A checkbox below a blank marker line still joins its paragraph:
 -
   [ ] para
 
-In a tight list, a paragraph after a footnote definition[^h] joins the checkbox
-line:
+In a tight list, a paragraph after a footnote definition[^h] stays where
+it is:
 
 - [ ]
   [^h]: # Heading

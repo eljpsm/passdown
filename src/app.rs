@@ -258,7 +258,8 @@ fn render_discovery_error(error: &DiscoveryError) -> String {
 
 /// Format one file and buffer its report. `check` prints what would change
 /// (Note diagnostics included); `fix` rewrites the target atomically and
-/// reports each rewritten file. Error diagnostics are reported in both modes.
+/// reports each rewritten file. Errors and warnings are reported in both
+/// modes, and only errors fail the run.
 fn process_file(mode: Mode, file: &DiscoveredFile) -> FileOutcome {
     let mut outcome = FileOutcome {
         display_path: file.display_path.clone(),
@@ -281,16 +282,7 @@ fn process_file(mode: Mode, file: &DiscoveredFile) -> FileOutcome {
         }
     };
 
-    let result = crate::format::format_document(&input);
-
-    for diag in result
-        .diagnostics
-        .iter()
-        .filter(|d| d.severity() == Severity::Error)
-    {
-        outcome.stderr.push(diag.render(display_path));
-        outcome.status = RunStatus::Issues;
-    }
+    let mut result = crate::format::format_document(&input);
 
     let changed = result.output != input;
     match mode {
@@ -317,6 +309,8 @@ fn process_file(mode: Mode, file: &DiscoveredFile) -> FileOutcome {
                         outcome
                             .stdout
                             .push(format!("fixed: {}", display_path.display()));
+                        // The reader has the new file, so point into that.
+                        result = crate::format::format_document(&result.output);
                     }
                     Err(CommitError::HardLinked(count)) => {
                         outcome.stderr.push(format!(
@@ -334,6 +328,17 @@ fn process_file(mode: Mode, file: &DiscoveredFile) -> FileOutcome {
                     }
                 }
             }
+        }
+    }
+
+    for diag in result
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity() != Severity::Note)
+    {
+        outcome.stderr.push(diag.render(display_path));
+        if diag.severity() == Severity::Error {
+            outcome.status = outcome.status.combine(RunStatus::Issues);
         }
     }
     outcome

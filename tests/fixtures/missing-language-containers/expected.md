@@ -41,6 +41,7 @@
 > After the quote block.
 
 > [!NOTE]
+>
 >     alert one
 >     alert two
 >
@@ -73,8 +74,8 @@ Fence offsets keep content that sits left of the fence:
    ```
    a
     b
-   c
-   d
+  c
+d
    ```
 
    ```
@@ -87,11 +88,16 @@ Fence offsets keep content that sits left of the fence:
   x
   y
 
-  ```
-
 - Next
 
 Text[^1].
+
+[^1]: Footnote:
+
+        foot one
+        foot two
+
+    After the footnote block.
 
 From the phx.new AGENTS.md:
 
@@ -110,9 +116,10 @@ From the phx.new AGENTS.md:
       mylist = ["blue", "green"]
       Enum.at(mylist, i)
 
-[^1]: Footnote:
+A list right after a footnote label[^list] is copied, with the code in it.
 
-        foot one
-        foot two
+[^list]: - a
 
-    After the footnote block.
+        ```
+        code
+        ```

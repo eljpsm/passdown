@@ -114,3 +114,11 @@ From the phx.new AGENTS.md:
       i = 0
       mylist = ["blue", "green"]
       Enum.at(mylist, i)
+
+A list right after a footnote label[^list] is copied, with the code in it.
+
+[^list]: - a
+
+        ```
+        code
+        ```

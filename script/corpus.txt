@@ -1,0 +1,14 @@
+# Repositories script/corpus checks, each pinned to a commit so a run can be
+# repeated. Chosen for many documents, many languages and odd Markdown.
+Asabeneh/30-Days-Of-Python 50c11a80a6e3924a7be58c89f409697e12cb4d70
+KaTeX/KaTeX 280460b20a763157413556cb4046d6cb3acdfcdf
+adam-p/markdown-here e00d005299922198aef968e0cd42b275525c20a6
+bregman-arie/devops-exercises 9e49ef97f16377d901db01f3562187394828ca6a
+github/docs c31498743de93403add24bf4f5ffcfe7812433c4
+jgm/pandoc 23d5e6128193509f379251a84017c7511321096e
+mdn/content 278a25ce377afe73bfce1d83bfa03e48aacd3536
+nodejs/node c3a70ab0ab6666d1e1dd30f5a695a43eea0caa6c
+prettier/prettier b60cdde9ab5d712a690a6b92b7bbed790d571a37
+rust-lang/book c976903459e37407cfa6964530ea3469957b3549
+sansan0/TrendRadar 93c400e791d70cade2d1be46f4f9aace9e6efac2
+starship/starship 6d0aa72f1641038027ca34a655fc4923e3dc62af

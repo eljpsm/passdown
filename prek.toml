@@ -4,7 +4,7 @@ default_install_hook_types = ["pre-commit", "pre-push"]
 
 # Fixtures are byte-exact input and expected output. Hard breaks end a line
 # with two spaces on purpose, so no hook may touch them.
-exclude = "^tests/fixtures/"
+exclude = "^tests/(fixtures|spec/.*\\.txt)"
 
 [[repos]]
 repo = "builtin"

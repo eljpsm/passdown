@@ -1,21 +1,13 @@
-Adjacent lists that differ only by marker must not merge:
+Adjacent lists that differ only by marker would merge, so the first two stay:
 
-- star bullet
-
-<!-- -->
-
-- plus bullet
-
-<!-- -->
-
+* star bullet
++ plus bullet
 - dash bullet
 
 Ordered markers are normalized and renumbered from the start value:
 
-1. paren one
-2. paren two
-
-<!-- -->
+1) paren one
+2) paren two
 
 5. starts at five
 6. continues
@@ -39,7 +31,7 @@ A loose list:
 Task items:
 
 - [ ] open task
-- [x] done task
+- [X] done task
 
 Mixed nesting:
 
@@ -70,16 +62,13 @@ An empty task item and one whose first block is code:
 Sibling same-type lists inside one tight item:
 
 - outer item
-  - inner star
-  <!-- -->
+  * inner star
   - inner dash
 
 Sibling same-type lists inside one loose item:
 
 - outer loose item
 
-  - inner star
-
-  <!-- -->
+  * inner star
 
   - inner dash
