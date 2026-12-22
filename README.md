@@ -29,6 +29,9 @@ passdown fix docs README.md
 passdown check
 ```
 
+Directories are searched for `.md` and `.markdown` files. A file you name is
+always formatted, whatever its type and even if ignored.
+
 | Exit code | Description                                            |
 | --------- | ------------------------------------------------------ |
 | `0`       | Clean, no issues found.                                |
@@ -48,6 +51,9 @@ use a hook runner when the exit code matters. With
 [prek](https://github.com/j178/prek):
 
 ```toml
+[[repos]]
+repo = "local"
+
 [[repos.hooks]]
 id = "passdown"
 name = "passdown check"
@@ -56,8 +62,7 @@ entry = "passdown check"
 types = ["markdown"]
 ```
 
-Explicitly named files bypass `ignore` and `.gitignore`, so exclude files in the
-hook config instead.
+The hook names every file, so exclude files in the hook config.
 
 ## Configuration
 
@@ -71,6 +76,9 @@ ignore = ["vendor/", "CHANGELOG.md"]
 # Whether .gitignore and .git/info/exclude entries are used. Default: true.
 use_gitignore = true
 ```
+
+GitHub shows every line break in issues and pull requests, so add their
+templates to `ignore`.
 
 Global Git ignore files and other VCS ignore formats are not read. Directory
 walks always skip `.git`, `.hg`, `.svn`, and `.jj` metadata directories.
@@ -103,6 +111,9 @@ These comments work only outside lists and block quotes.
 
 This is all passdown rewrites. Everything else (escapes, links and their
 definitions, HTML, math, front matter) stays as and where you wrote it.
+
+passdown reads GitHub's Markdown. Syntax of other tools (`:::` blocks, `!!!`
+admonitions) is plain text to it and gets filled.
 
 | Element         | Rule                                                                                                                                                                                                  |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
