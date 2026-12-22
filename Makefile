@@ -1,4 +1,4 @@
-.PHONY: build install test test-format test-cli coverage coverage-html lint fmt bless hooks release
+.PHONY: build install test test-format test-cli corpus coverage coverage-html lint fmt bless hooks release
 
 VERSION = $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
 
@@ -21,6 +21,11 @@ test-format:
 # End-to-end binary tests (exit codes, config handling).
 test-cli:
 	cargo test --test cli
+
+# Real documents, from the repositories pinned in script/corpus.txt. Needs the
+# network the first time.
+corpus:
+	script/corpus
 
 # Line and region coverage across all tests, printed per file.
 coverage:

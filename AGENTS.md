@@ -32,6 +32,8 @@ Keep it that way, or a bug in one hides in the other. These tests are in
 - `make bless` rewrites the expected files. Read the diff before you commit it.
 - A test counts how many spec examples are left as written. A parser update that
   raises the number has broken something. Do not raise it to make the test pass.
+- `make corpus` runs the judge on real documents. Run it after a change to the
+  formatter. CI runs it when the parser changes.
 
 ## Commands
 
