@@ -65,7 +65,7 @@ There are exactly two options, read from a `passdown.toml` found by walking
 upward from the current directory:
 
 ```toml
-# Files or directories to skip, in gitignore glob syntax.
+# Files or directories to skip, in gitignore glob syntax, without `!`.
 ignore = ["vendor/", "CHANGELOG.md"]
 
 # Whether .gitignore and .git/info/exclude entries are used. Default: true.
@@ -111,7 +111,7 @@ definitions, HTML, math, front matter) stays as and where you wrote it.
 | Lists           | `-` and `1.` at the left edge, one space after the marker. Numbers count up from the first.                                                                                                           |
 | Emphasis        | `*em*` and `**strong**`, with `_` beside other emphasis or at its inside edge: `**_both_**`. `***both***` stays.                                                                                      |
 | Block quotes    | `>` and one space on every line.                                                                                                                                                                      |
-| Code            | Backtick fences with the language attached: ```` ```rust ````. Code without a language, so all indented code, stays as written and is an error.                                                       |
+| Code            | Backtick fences with the language attached: ```` ```rust ````. Code without a language, so all indented code, stays as written and is an error. For plain text, use `text`.                           |
 | Tables          | Padded and aligned by display width. May exceed 80 columns.                                                                                                                                           |
 | Thematic breaks | `---`                                                                                                                                                                                                 |
 | Hard breaks     | A trailing backslash.                                                                                                                                                                                 |

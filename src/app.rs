@@ -282,18 +282,7 @@ fn process_file(mode: Mode, file: &DiscoveredFile) -> FileOutcome {
         }
     };
 
-    let result = crate::format::format_document(&input);
-
-    for diag in result
-        .diagnostics
-        .iter()
-        .filter(|d| d.severity() != Severity::Note)
-    {
-        outcome.stderr.push(diag.render(display_path));
-        if diag.severity() == Severity::Error {
-            outcome.status = RunStatus::Issues;
-        }
-    }
+    let mut result = crate::format::format_document(&input);
 
     let changed = result.output != input;
     match mode {
@@ -320,6 +309,8 @@ fn process_file(mode: Mode, file: &DiscoveredFile) -> FileOutcome {
                         outcome
                             .stdout
                             .push(format!("fixed: {}", display_path.display()));
+                        // The reader has the new file, so point into that.
+                        result = crate::format::format_document(&result.output);
                     }
                     Err(CommitError::HardLinked(count)) => {
                         outcome.stderr.push(format!(
@@ -337,6 +328,17 @@ fn process_file(mode: Mode, file: &DiscoveredFile) -> FileOutcome {
                     }
                 }
             }
+        }
+    }
+
+    for diag in result
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity() != Severity::Note)
+    {
+        outcome.stderr.push(diag.render(display_path));
+        if diag.severity() == Severity::Error {
+            outcome.status = outcome.status.combine(RunStatus::Issues);
         }
     }
     outcome

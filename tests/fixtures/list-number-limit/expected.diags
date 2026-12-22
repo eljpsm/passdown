@@ -1,4 +1,4 @@
 input.md:2:16: note: non-ASCII punctuation '“' (replaced with "\"")
 input.md:2:21: note: non-ASCII punctuation '”' (replaced with "\"")
 input.md:4:1: note: left as written, formatting would change the page
-input.md:7:1: error: code fence has no language
+input.md:7:1: error: code fence has no language (use "text" for plain text)

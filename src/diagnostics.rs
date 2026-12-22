@@ -52,7 +52,7 @@ impl Diagnostic {
         let loc = format!("{}:{}:{}", path.display(), self.line, self.col);
         match &self.kind {
             DiagKind::MissingCodeLanguage => {
-                format!("{loc}: error: code fence has no language")
+                format!("{loc}: error: code fence has no language (use \"text\" for plain text)")
             }
             DiagKind::IndentedCodeBlock => {
                 format!(
@@ -92,7 +92,7 @@ mod tests {
     fn messages() {
         assert_eq!(
             render(DiagKind::MissingCodeLanguage),
-            "doc.md:3:1: error: code fence has no language"
+            "doc.md:3:1: error: code fence has no language (use \"text\" for plain text)"
         );
         assert_eq!(
             render(DiagKind::IndentedCodeBlock),

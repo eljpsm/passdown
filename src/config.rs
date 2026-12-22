@@ -44,6 +44,10 @@ impl DiscoveryPolicy {
             // Override semantics are whitelist by default, so invert each
             // configured glob to implement passdown's blacklist-only option.
             for glob in &config.ignore {
+                anyhow::ensure!(
+                    !glob.starts_with('!'),
+                    "invalid ignore glob {glob:?} in {CONFIG_FILE_NAME}: negation is not supported"
+                );
                 builder.add(&format!("!{glob}")).with_context(|| {
                     format!("invalid ignore glob {glob:?} in {CONFIG_FILE_NAME}")
                 })?;

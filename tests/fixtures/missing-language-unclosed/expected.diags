@@ -1,7 +1,7 @@
-input.md:5:3: error: code fence has no language
-input.md:13:3: error: code fence has no language
+input.md:5:3: error: code fence has no language (use "text" for plain text)
+input.md:13:3: error: code fence has no language (use "text" for plain text)
 input.md:20:1: note: left as written, formatting would change the page
-input.md:21:3: error: code fence has no language
-input.md:29:5: error: code fence has no language
+input.md:21:3: error: code fence has no language (use "text" for plain text)
+input.md:29:5: error: code fence has no language (use "text" for plain text)
 input.md:37:1: note: left as written, formatting would change the page
-input.md:37:1: error: code fence has no language
+input.md:37:1: error: code fence has no language (use "text" for plain text)
