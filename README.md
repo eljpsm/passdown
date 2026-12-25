@@ -6,10 +6,10 @@ A really, really simple Markdown formatter with as few knobs as possible.
 
 ```bash
 # Straight from GitHub:
-cargo install --git https://github.com/eljpsm/passdown
+cargo install --locked --git https://github.com/eljpsm/passdown
 
 # With Nix:
-nix run github:eljpsm/passdown
+nix profile add github:eljpsm/passdown
 
 # From a clone (installs to ~/.cargo/bin):
 make install

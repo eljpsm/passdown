@@ -1,6 +1,6 @@
 .PHONY: build install test test-format test-cli corpus coverage coverage-html lint fmt bless hooks release
 
-VERSION = $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+VERSION = $(shell git show HEAD:Cargo.toml | sed -n 's/^version = "\(.*\)"/\1/p')
 
 # Build the release binary.
 build:
@@ -8,7 +8,7 @@ build:
 
 # Install passdown onto PATH (~/.cargo/bin).
 install:
-	cargo install --path .
+	cargo install --locked --path .
 
 # Run everything that needs no network.
 test:
