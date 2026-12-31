@@ -35,9 +35,9 @@ const EXACT_TAGS: [&str; 4] = ["pre", "script", "style", "textarea"];
 
 /// The page of each block of `text`, for blocks that start on `starts`.
 /// Rendered twice: as passdown reads it, from the tree `root`, and as plain
-/// GitHub Markdown, where a bare URL is a link, an alert is a quote and `:::`
-/// is text. The letters of the source count too, as a page does not show
-/// everything.
+/// GitHub Markdown, where a bare URL is a link, an alert is a quote, and
+/// directives and definition lists are text. The letters of the source count
+/// too, as a page does not show everything.
 ///
 /// This spoils `root` for any other use: its text nodes hold the masked text
 /// afterwards. Sparing it would cost another parse.
@@ -64,6 +64,7 @@ pub(super) fn pages(text: &str, root: Node<'_>, starts: &[usize]) -> Vec<String>
     github.extension.autolink = true;
     github.extension.alerts = false;
     github.extension.block_directive = false;
+    github.extension.description_lists = false;
     render(parse_document(&Arena::new(), text, &github));
 
     let source = Source::new(text);

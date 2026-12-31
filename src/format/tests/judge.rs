@@ -14,11 +14,14 @@ use crate::format::format_document;
 
 /// Elements a browser starts on a new line, so the whitespace around their
 /// tags does not show.
-const BLOCKS: [&str; 23] = [
+const BLOCKS: [&str; 26] = [
     "blockquote",
     "br",
+    "dd",
     "details",
     "div",
+    "dl",
+    "dt",
     "h1",
     "h2",
     "h3",
@@ -108,6 +111,7 @@ fn page(text: &str, github: bool) -> String {
     options.extension.math_dollars = true;
     options.extension.alerts = !github;
     options.extension.block_directive = !github;
+    options.extension.description_lists = !github;
     options.extension.autolink = github;
     let toml = text.lines().next() == Some("+++");
     options.extension.front_matter_delimiter = Some(if toml { "+++" } else { "---" }.to_string());
@@ -226,6 +230,7 @@ fn judge_sees_changes() {
     assert!(!same("$a\nb$\n", "$a b$\n"));
     assert!(!same(":::note\na\n:::\n", ":::note a :::\n"));
     assert!(!same("a\n:::note\nb\n:::\n", "a\n\n:::note\nb\n:::\n"));
+    assert!(!same("a\n: b\n", "a : b\n"));
 
     let problem = |input, output, again| compare(input, output, again).unwrap_err();
     assert_eq!(compare("a  b\n", "a b\n", "a b\n"), Ok(()));

@@ -188,9 +188,10 @@ fn options(input: &str) -> Options<'static> {
     options.extension.strikethrough = true;
     options.extension.alerts = true;
     options.extension.math_dollars = true;
-    // Not GitHub's, but filling a `:::` block breaks it in every tool that has
-    // them. See "Directives" in the README.
+    // Not GitHub's, but filling these breaks them in every tool that has them.
+    // See "Directives" and "Definition lists" in the README.
     options.extension.block_directive = true;
+    options.extension.description_lists = true;
     let delimiter = if input.starts_with("+++\n") {
         "+++"
     } else {
