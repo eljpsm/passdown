@@ -112,23 +112,25 @@ These comments work only outside lists and block quotes.
 This is all passdown rewrites. Everything else (escapes, links and their
 definitions, HTML, math, front matter) stays as and where you wrote it.
 
-passdown reads GitHub's Markdown, and [directives](#directives). Other syntax,
-such as `!!!` admonitions, is plain text to it and gets filled.
+passdown reads GitHub's Markdown, [directives](#directives) and [definition
+lists](#definition-lists). Other syntax, such as `!!!` admonitions, is plain
+text to it and gets filled.
 
-| Element         | Rule                                                                                                                                                                                                  |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Prose           | Filled to 80 display columns, in footnotes too. A longer word gets its own line. Alert marker lines, and paragraphs with HTML or math across lines, stay as written.                                  |
-| Headings        | `#` through `######`.                                                                                                                                                                                 |
-| Lists           | `-` and `1.` at the left edge, one space after the marker. Numbers count up from the first.                                                                                                           |
-| Emphasis        | `*em*` and `**strong**`, with `_` beside other emphasis or at its inside edge: `**_both_**`. `***both***` stays.                                                                                      |
-| Block quotes    | `>` and one space on every line.                                                                                                                                                                      |
-| Code            | Backtick fences with the language attached: ```` ```rust ````. Code without a language, so all indented code, stays as written and is an error. For plain text, use `text`.                           |
-| Directives      | `:::` blocks stay as written, with everything in them.                                                                                                                                                |
-| Tables          | Padded and aligned by display width. May exceed 80 columns.                                                                                                                                           |
-| Thematic breaks | `---`                                                                                                                                                                                                 |
-| Hard breaks     | A trailing backslash.                                                                                                                                                                                 |
-| Punctuation     | In prose, curly quotes, ellipsis (`...`), em dash and bar (`--`), en dash, hyphens and minus (`-`), wide and non-breaking spaces become ASCII. Soft hyphens and zero-width spaces go. `&nbsp;` stays. |
-| Blank lines     | One between blocks, one newline at the end, LF line endings. Tight lists stay tight. Definitions may stay together.                                                                                   |
+| Element          | Rule                                                                                                                                                                                                  |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prose            | Filled to 80 display columns, in footnotes too. A longer word gets its own line. Alert marker lines, and paragraphs with HTML or math across lines, stay as written.                                  |
+| Headings         | `#` through `######`.                                                                                                                                                                                 |
+| Lists            | `-` and `1.` at the left edge, one space after the marker. Numbers count up from the first.                                                                                                           |
+| Emphasis         | `*em*` and `**strong**`, with `_` beside other emphasis or at its inside edge: `**_both_**`. `***both***` stays.                                                                                      |
+| Block quotes     | `>` and one space on every line.                                                                                                                                                                      |
+| Code             | Backtick fences with the language attached: ```` ```rust ````. Code without a language, so all indented code, stays as written and is an error. For plain text, use `text`.                           |
+| Directives       | `:::` blocks stay as written, with everything in them.                                                                                                                                                |
+| Definition lists | A term and the `:` lines under it stay as written, with everything in them.                                                                                                                           |
+| Tables           | Padded and aligned by display width. May exceed 80 columns.                                                                                                                                           |
+| Thematic breaks  | `---`                                                                                                                                                                                                 |
+| Hard breaks      | A trailing backslash.                                                                                                                                                                                 |
+| Punctuation      | In prose, curly quotes, ellipsis (`...`), em dash and bar (`--`), en dash, hyphens and minus (`-`), wide and non-breaking spaces become ASCII. Soft hyphens and zero-width spaces go. `&nbsp;` stays. |
+| Blank lines      | One between blocks, one newline at the end, LF line endings. Tight lists stay tight. Definitions may stay together.                                                                                   |
 
 For every file:
 
@@ -146,7 +148,8 @@ This block stays as written.
 ```
 
 A block between `:::` lines stays as written. Without a closing line, it runs to
-the end of what it is in. Code in it still needs a language.
+the end of what it is in, which can be the rest of the page. Code in it still
+needs a language.
 
 Directives are not in CommonMark or in GitHub's Markdown, where they are text.
 passdown leaves them alone because so many tools read them, and filling one
@@ -167,6 +170,35 @@ breaks it:
 [A proposal to add them to
 CommonMark](https://talk.commonmark.org/t/generic-directives-plugins-syntax/444)
 has been open since 2014.
+
+### Definition lists
+
+```markdown
+Term
+: This list stays as written.
+```
+
+A term and its meanings stay as written, with or without a blank line between
+them. Code in them still needs a language.
+
+These are not in CommonMark or in GitHub's Markdown either. They come from [PHP
+Markdown Extra](https://michelf.ca/projects/php-markdown/extra/#def-list).
+
+On by default:
+
+- [Hugo](https://gohugo.io/configuration/markup/#definitionlist)
+- [mdBook](https://rust-lang.github.io/mdBook/format/markdown.html#definition-lists)
+- [kramdown](https://kramdown.gettalong.org/syntax.html#definition-lists), and
+  so Jekyll
+- [Pandoc](https://pandoc.org/MANUAL.html#extension-definition_lists)
+- [Quarto](https://quarto.org/docs/authoring/markdown-basics.html#definition-lists)
+- [GitLab](https://docs.gitlab.com/user/markdown/#description-lists)
+
+As an extension:
+
+- [Python-Markdown](https://python-markdown.github.io/extensions/definition_lists/),
+  and so MkDocs
+- [MyST-Parser](https://myst-parser.readthedocs.io/en/latest/syntax/optional.html#definition-lists)
 
 ## Acknowledgements
 
