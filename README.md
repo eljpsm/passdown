@@ -112,8 +112,8 @@ These comments work only outside lists and block quotes.
 This is all passdown rewrites. Everything else (escapes, links and their
 definitions, HTML, math, front matter) stays as and where you wrote it.
 
-passdown reads GitHub's Markdown. Syntax of other tools (`:::` blocks, `!!!`
-admonitions) is plain text to it and gets filled.
+passdown reads GitHub's Markdown, and [directives](#directives). Other syntax,
+such as `!!!` admonitions, is plain text to it and gets filled.
 
 | Element         | Rule                                                                                                                                                                                                  |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -123,6 +123,7 @@ admonitions) is plain text to it and gets filled.
 | Emphasis        | `*em*` and `**strong**`, with `_` beside other emphasis or at its inside edge: `**_both_**`. `***both***` stays.                                                                                      |
 | Block quotes    | `>` and one space on every line.                                                                                                                                                                      |
 | Code            | Backtick fences with the language attached: ```` ```rust ````. Code without a language, so all indented code, stays as written and is an error. For plain text, use `text`.                           |
+| Directives      | `:::` blocks stay as written, with everything in them.                                                                                                                                                |
 | Tables          | Padded and aligned by display width. May exceed 80 columns.                                                                                                                                           |
 | Thematic breaks | `---`                                                                                                                                                                                                 |
 | Hard breaks     | A trailing backslash.                                                                                                                                                                                 |
@@ -135,6 +136,40 @@ For every file:
   it, or lose text, is left as written, with a note that does not fail the run.
   A heading's anchor can change with its spacing or punctuation.
 - A second run changes nothing.
+
+### Directives
+
+```markdown
+:::note
+This block stays as written.
+:::
+```
+
+A block between `:::` lines stays as written. Without a closing line, it runs to
+the end of what it is in. Code in it still needs a language.
+
+Directives are not in CommonMark or in GitHub's Markdown, where they are text.
+passdown leaves them alone because so many tools read them, and filling one
+breaks it:
+
+- [Starlight](https://starlight.astro.build/guides/authoring-content/#asides):
+  asides
+- [Docusaurus](https://docusaurus.io/docs/markdown-features/admonitions):
+  admonitions, with [a warning about
+  Prettier](https://docusaurus.io/docs/markdown-features/admonitions#usage-with-prettier)
+- [VitePress](https://vitepress.dev/guide/markdown#custom-containers): custom
+  containers
+- [Pandoc](https://pandoc.org/MANUAL.html#extension-fenced_divs): fenced divs
+- [MyST](https://mystmd.org/guide/syntax-overview#syntax-directives): directives
+- [remark-directive](https://github.com/remarkjs/remark-directive) and
+  [markdown-it-container](https://github.com/markdown-it/markdown-it-container):
+  plugins for two common parsers
+
+There is [a proposal for
+CommonMark](https://talk.commonmark.org/t/generic-directives-plugins-syntax/444)
+from 2014, and [an open Prettier
+issue](https://github.com/prettier/prettier/issues/8640) about the same
+breakage.
 
 ## Acknowledgements
 
