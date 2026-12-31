@@ -12,3 +12,4 @@ prettier/prettier b60cdde9ab5d712a690a6b92b7bbed790d571a37
 rust-lang/book c976903459e37407cfa6964530ea3469957b3549
 sansan0/TrendRadar 93c400e791d70cade2d1be46f4f9aace9e6efac2
 starship/starship 6d0aa72f1641038027ca34a655fc4923e3dc62af
+vuejs/vitepress 82705dd4c47e349ca05fab497283b5fa618f43b7
