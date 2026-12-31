@@ -107,6 +107,7 @@ fn page(text: &str, github: bool) -> String {
     options.extension.strikethrough = true;
     options.extension.math_dollars = true;
     options.extension.alerts = !github;
+    options.extension.block_directive = !github;
     options.extension.autolink = github;
     let toml = text.lines().next() == Some("+++");
     options.extension.front_matter_delimiter = Some(if toml { "+++" } else { "---" }.to_string());
@@ -223,6 +224,8 @@ fn judge_sees_changes() {
         "<pre></pre-x>a b</pre>\n"
     ));
     assert!(!same("$a\nb$\n", "$a b$\n"));
+    assert!(!same(":::note\na\n:::\n", ":::note a :::\n"));
+    assert!(!same("a\n:::note\nb\n:::\n", "a\n\n:::note\nb\n:::\n"));
 
     let problem = |input, output, again| compare(input, output, again).unwrap_err();
     assert_eq!(compare("a  b\n", "a b\n", "a b\n"), Ok(()));

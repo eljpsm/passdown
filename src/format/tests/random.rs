@@ -47,7 +47,7 @@ const TOKENS: &[&str] = &[
     "&amp;", "&nbsp;", "&#42;", "&", ";", ":", "!", "\"", "'", ".", "$", "$$", "$x$", "|", "| - |", "|-|-|",
     "- ", "* ", "+ ", "1. ", "2) ", "10. ", "> ", "> ", "# ", "## ", "#", "===", "---", "-", "=", "+", "+++",
     "- [ ] ", "- [x] ", "[ ]", "> [!NOTE]", "    ", "\u{2014}", "\u{2013}", "\u{2026}", "\u{201c}", "\u{201d}",
-    "\u{a0}", "\u{200b}", "\u{3000}",
+    "\u{a0}", "\u{200b}", "\u{3000}", ":::", ":::note\n", "\n:::\n",
 ];
 
 /// A few tokens in any order, now and then in a container. Short and hostile.
@@ -118,7 +118,7 @@ fn prose(random: &mut Random, most: usize, lines: bool) -> String {
 
 /// A block that a person would write, with blocks in it up to `depth` deep.
 fn block(random: &mut Random, depth: usize) -> String {
-    let kinds = if depth == 0 { 8 } else { 12 };
+    let kinds = if depth == 0 { 8 } else { 13 };
     match random.below(kinds) {
         0..=2 => prose(random, 40, true),
         3 => format!(
@@ -164,6 +164,17 @@ fn block(random: &mut Random, depth: usize) -> String {
             "Note[^n].\n\n[^n]: {}",
             indented(&blocks(random, depth - 1), 4)
         ),
+        10 => {
+            let forms = [
+                (":::note", ":::"),
+                ("::: tip Title", ":::"),
+                ("::::{note}", "::::"),
+                ("::: {.a} :::", ":::::"),
+                (":::note", ""),
+            ];
+            let (open, close) = forms[random.below(forms.len())];
+            format!("{open}\n{}\n{close}", blocks(random, depth - 1))
+        }
         _ => {
             let marker = random.one(&["-", "*", "+", "-  ", "1.", "7)", "- [ ]", "* [x]"]);
             let width = marker
