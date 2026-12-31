@@ -155,8 +155,7 @@ breaks it:
 - [Starlight](https://starlight.astro.build/guides/authoring-content/#asides):
   asides
 - [Docusaurus](https://docusaurus.io/docs/markdown-features/admonitions):
-  admonitions, with [a warning about
-  Prettier](https://docusaurus.io/docs/markdown-features/admonitions#usage-with-prettier)
+  admonitions
 - [VitePress](https://vitepress.dev/guide/markdown#custom-containers): custom
   containers
 - [Pandoc](https://pandoc.org/MANUAL.html#extension-fenced_divs): fenced divs
@@ -165,11 +164,9 @@ breaks it:
   [markdown-it-container](https://github.com/markdown-it/markdown-it-container):
   plugins for two common parsers
 
-There is [a proposal for
+[A proposal to add them to
 CommonMark](https://talk.commonmark.org/t/generic-directives-plugins-syntax/444)
-from 2014, and [an open Prettier
-issue](https://github.com/prettier/prettier/issues/8640) about the same
-breakage.
+has been open since 2014.
 
 ## Acknowledgements
 
