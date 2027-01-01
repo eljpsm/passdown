@@ -85,6 +85,7 @@ impl<'a, 's> Words<'a, 's> {
             NodeValue::Emph(_) if touches_emphasis(node) => self.emphasis(node, "_"),
             NodeValue::Emph(_) => self.emphasis(node, "*"),
             NodeValue::Strong(_) => self.emphasis(node, "**"),
+            // GitHub: shows a wiki link split over two lines as text.
             NodeValue::WikiLink(_) => self.push(&self.source.joined(range, self.inside)),
             NodeValue::Escaped => self.push(self.source.slice(range)),
             NodeValue::HtmlInline(tag) => {
@@ -93,7 +94,7 @@ impl<'a, 's> Words<'a, 's> {
                     self.literal = !tag.starts_with("</");
                 }
                 let tag = self.source.slice(range);
-                // At the start of a line, GitHub opens an HTML block with it.
+                // GitHub: opens an HTML block with it at the start of a line.
                 if name.eq_ignore_ascii_case("source") {
                     self.attach(tag);
                 } else {
@@ -202,7 +203,8 @@ fn touches_emphasis(node: Node<'_>) -> bool {
     })
 }
 
-/// True for `:tada:`. After a line break, GitHub shows it as text.
+/// True for `:tada:`.
+/// GitHub: shows it as text after a line break.
 fn starts_with_emoji(word: &str) -> bool {
     let name = word.strip_prefix(':').and_then(|rest| rest.split_once(':'));
     name.is_some_and(|(name, _)| {
@@ -227,7 +229,7 @@ const TRIES: usize = 100;
 /// ends in a backslash is left to the page comparison.
 pub(super) fn fill(lead: &str, words: &[Word], width: usize) -> Vec<String> {
     let is_label = lead.starts_with("[^");
-    // GitHub needs text on the line of a checkbox, so no break goes here.
+    // GitHub: needs text on the line of a checkbox, so no break goes here.
     let lead = match lead {
         "" => String::new(),
         _ => format!("{lead} "),

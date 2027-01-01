@@ -29,8 +29,9 @@ use super::source::Source;
 /// HTML whitespace. Unicode spaces such as NBSP render, so they are content.
 const SPACE: [char; 5] = [' ', '\t', '\n', '\x0c', '\r'];
 
-/// Elements whose whitespace renders. Math is found by its
-/// `data-math-style` attribute instead: TeX reads its line breaks.
+/// Elements whose whitespace renders.
+/// GitHub: gives math to TeX, which reads its line breaks. Math is found by
+/// its `data-math-style` attribute instead.
 const EXACT_TAGS: [&str; 4] = ["pre", "script", "style", "textarea"];
 
 /// The page of each block of `text`, for blocks that start on `starts`.
@@ -60,6 +61,8 @@ pub(super) fn pages(text: &str, root: Node<'_>, starts: &[usize]) -> Vec<String>
         }
     };
     render(root);
+    // GitHub: links bare URLs. It shows some alerts, dollar signs and wiki
+    // links as text where comrak does not.
     let mut github = options(text);
     github.extension.autolink = true;
     github.extension.alerts = false;

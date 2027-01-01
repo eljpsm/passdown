@@ -19,6 +19,7 @@ change is left as written, with a note.
   something real documents do.
 - The comparison decides what is safe. Do not teach the writer what is dangerous
   in Markdown. Ask the parser.
+- Mark code that is there only for GitHub with `// GitHub: <what GitHub does>`.
 - A rule that changes the page on purpose has to be declared in the comparison.
 
 ## Tests

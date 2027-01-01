@@ -107,8 +107,9 @@ impl Writer<'_, '_> {
         self.source.lines(lines, &at.inside)
     }
 
-    /// True for an alert marker that comrak reads as text. GitHub looks for it
-    /// on the page, so it can be escaped, or stand in a `<blockquote>`.
+    /// True for an alert marker that comrak reads as text.
+    /// GitHub: looks for the marker on the page, so it can be escaped, or
+    /// stand in a `<blockquote>`.
     fn starts_as_alert(&self, node: Node<'_>, at: &Place) -> bool {
         let line = node.data().sourcepos.start.line;
         let line = self.source.content_line(line, &at.inside).replace('\\', "");
@@ -143,8 +144,8 @@ impl Writer<'_, '_> {
 
     /// The first line of a container if no block starts on it. An alert's
     /// title, a footnote's label or a checkbox can have it to itself, and is
-    /// no block. A blank line after it stays: plain GitHub Markdown reads an
-    /// alert's title as text.
+    /// no block. A blank line after it stays.
+    /// GitHub: reads an alert's title as text in some places.
     fn title(&self, node: Node<'_>, at: &Place) -> Vec<String> {
         let line = node.data().sourcepos.start.line;
         let first_child = node.first_child();
@@ -179,6 +180,7 @@ impl Writer<'_, '_> {
         lines
     }
 
+    /// GitHub: adds footnotes.
     /// Its label stands before the first paragraph, as a checkbox does.
     fn footnote(&mut self, node: Node<'_>, at: &Place) -> Vec<String> {
         let line = node.data().sourcepos.start.line;
@@ -216,7 +218,8 @@ impl Writer<'_, '_> {
     }
 
     fn table(&mut self, node: Node<'_>, table: &NodeTable, at: &Place) -> Vec<String> {
-        // The parser drops the extra cells, so the table is copied.
+        // GitHub: drops the cells beyond the header's. The parser does too, so
+        // the table is copied.
         if let Some(row) = node.children().find(|row| self.has_extra_cells(row)) {
             self.report(row, DiagKind::ExtraCells);
             return self.copied(node, at);
@@ -245,6 +248,7 @@ impl Writer<'_, '_> {
     fn item_width(&self, item: Node<'_>, at: &Place) -> usize {
         match &item.data().value {
             NodeValue::Item(item) => item.marker_offset + item.padding,
+            // GitHub: shows `[ ]` at the start of an item as a checkbox.
             // comrak keeps no width for a task item. Its content starts at
             // the checkbox, one column before the symbol in it.
             NodeValue::TaskItem(task) => {
