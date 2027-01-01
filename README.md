@@ -105,7 +105,7 @@ These are the features it knows beyond standard Markdown:
 | Wiki links         | Keeps them on one line                 | [GitHub Docs][wiki-links], for MediaWiki pages only. They work in Markdown ones too. |
 | `---` front matter | Leaves it as written                   | [GitHub Blog][front-matter]                                                          |
 
-GitHub does not promise what it does beyond these pages.
+passdown does not promise to follow what GitHub does beyond these pages.
 
 [tables]: https://github.github.com/gfm/#tables-extension-
 [tasks]: https://github.github.com/gfm/#task-list-items-extension-
