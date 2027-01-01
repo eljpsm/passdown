@@ -187,6 +187,20 @@ For every file:
   A heading's anchor can change with its spacing or punctuation.
 - A second run changes nothing.
 
+### Why
+
+The goal is text without surprises. People who work on it together know what to
+expect, and can type it again.
+
+- **Code needs a language.** It is easy to forget, and then the block is plain
+  grey on GitHub, [without
+  highlighting](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-and-highlighting-code-blocks#syntax-highlighting).
+  `text` says that you meant it to be plain.
+- **Punctuation is ASCII.** Apple devices and AI agents often put in curly
+  quotes, em dashes and ellipsis characters. Many keyboards have no key for
+  them, so the next person cannot easily type them. Letters with accents, other
+  scripts and emoji stay.
+
 ## Acknowledgements
 
 passdown is heavily inspired by [hongdown by Hong
