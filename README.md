@@ -86,7 +86,8 @@ walks always skip `.git`, `.hg`, `.svn`, and `.jj` metadata directories.
 ## Only GitHub's Markdown
 
 passdown reads GitHub's Markdown and nothing else, on purpose. There are no
-options for others.
+options for others. The one extra is `+++` front matter, which GitHub shows as
+text.
 
 Syntax of other tools is plain text to it: directives (`:::note`), admonitions
 (`!!!`), definition lists, template tags (`{% %}`, `{{< >}}`). It gets filled
@@ -131,7 +132,8 @@ These comments work only outside lists and block quotes.
 ## The style
 
 This is all passdown rewrites. Everything else (escapes, links and their
-definitions, HTML, math, front matter) stays as and where you wrote it.
+definitions, HTML, math, front matter between `---` or `+++` lines) stays as and
+where you wrote it.
 
 | Element         | Rule                                                                                                                                                                                                  |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
