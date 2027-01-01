@@ -182,12 +182,16 @@ fn file_left_as_written(text: String, mut diagnostics: Vec<Diagnostic>) -> Forma
 /// author wrote them. Without them source positions have gaps.
 fn options(input: &str) -> Options<'static> {
     let mut options = Options::default();
+    // GitHub: adds these to CommonMark. Its wikis add the last one.
     options.extension.table = true;
     options.extension.footnotes = true;
     options.extension.tasklist = true;
     options.extension.strikethrough = true;
     options.extension.alerts = true;
     options.extension.math_dollars = true;
+    options.extension.wikilinks_title_before_pipe = true;
+    // GitHub: takes `---` front matter out of the text. It shows `+++` as a
+    // paragraph. Reading that too is our extra, so that it stays as written.
     let delimiter = if input.starts_with("+++\n") {
         "+++"
     } else {

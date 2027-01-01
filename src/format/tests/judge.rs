@@ -105,7 +105,8 @@ fn page(text: &str, github: bool) -> String {
     options.extension.footnotes = true;
     options.extension.tasklist = true;
     options.extension.strikethrough = true;
-    options.extension.math_dollars = true;
+    options.extension.math_dollars = !github;
+    options.extension.wikilinks_title_before_pipe = !github;
     options.extension.alerts = !github;
     options.extension.autolink = github;
     let toml = text.lines().next() == Some("+++");
@@ -223,6 +224,8 @@ fn judge_sees_changes() {
         "<pre></pre-x>a b</pre>\n"
     ));
     assert!(!same("$a\nb$\n", "$a b$\n"));
+    assert!(!same("$a `$b` `__c__`\n", "$a `$b` `**c**`\n"));
+    assert!(!same("[[a]]\n", "[[ a]]\n"));
 
     let problem = |input, output, again| compare(input, output, again).unwrap_err();
     assert_eq!(compare("a  b\n", "a b\n", "a b\n"), Ok(()));

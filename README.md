@@ -86,7 +86,39 @@ walks always skip `.git`, `.hg`, `.svn`, and `.jj` metadata directories.
 ## Only GitHub's Markdown
 
 passdown reads GitHub's Markdown and nothing else, on purpose. There are no
-options for others.
+options for others. The one extra is `+++` front matter, which GitHub shows as
+text.
+
+These are the features it knows beyond standard Markdown:
+
+| Feature            | passdown                               | GitHub's description                                                                 |
+| ------------------ | -------------------------------------- | ------------------------------------------------------------------------------------ |
+| Tables             | Aligns them                            | [GFM spec][tables]                                                                   |
+| Task lists         | Keeps text on the line of the checkbox | [GFM spec][tasks]                                                                    |
+| Strikethrough      | Leaves the markers as written          | [GFM spec][strikethrough]                                                            |
+| Bare links         | Leaves them as written                 | [GFM spec][bare-links]                                                               |
+| Footnotes          | Fills them                             | [GitHub Docs][footnotes]                                                             |
+| Alerts             | Leaves the marker line as written      | [GitHub Docs][alerts]                                                                |
+| Emoji codes        | No line break before one               | [GitHub Docs][emoji]                                                                 |
+| `<picture>`        | No line break before `<source>`        | [GitHub Docs][picture], [GFM spec][html-blocks]                                      |
+| Math               | Leaves it as written                   | [GitHub Docs][math]                                                                  |
+| Wiki links         | Keeps them on one line                 | [GitHub Docs][wiki-links], for MediaWiki pages only. They work in Markdown ones too. |
+| `---` front matter | Leaves it as written                   | [GitHub Blog][front-matter]                                                          |
+
+passdown does not promise to follow what GitHub does beyond these pages.
+
+[tables]: https://github.github.com/gfm/#tables-extension-
+[tasks]: https://github.github.com/gfm/#task-list-items-extension-
+[strikethrough]: https://github.github.com/gfm/#strikethrough-extension-
+[bare-links]: https://github.github.com/gfm/#autolinks-extension-
+[html-blocks]: https://github.github.com/gfm/#html-blocks
+[footnotes]: https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#footnotes
+[alerts]: https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#alerts
+[emoji]: https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#using-emojis
+[picture]: https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#the-picture-element
+[math]: https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions
+[wiki-links]: https://docs.github.com/en/communities/documenting-your-project-with-wikis/editing-wiki-content#adding-links
+[front-matter]: https://github.blog/news-insights/viewing-yaml-metadata-in-your-documents/
 
 Syntax of other tools is plain text to it: directives (`:::note`), admonitions
 (`!!!`), definition lists, template tags (`{% %}`, `{{< >}}`). It gets filled
@@ -131,11 +163,12 @@ These comments work only outside lists and block quotes.
 ## The style
 
 This is all passdown rewrites. Everything else (escapes, links and their
-definitions, HTML, math, front matter) stays as and where you wrote it.
+definitions, HTML, math, front matter between `---` or `+++` lines) stays as and
+where you wrote it.
 
 | Element         | Rule                                                                                                                                                                                                  |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Prose           | Filled to 80 display columns, in footnotes too. A longer word gets its own line. Alert marker lines, and paragraphs with HTML or math across lines, stay as written.                                  |
+| Prose           | Filled to 80 display columns. A longer word gets its own line. Paragraphs with a tag, comment or formula across lines stay as written.                                                                |
 | Headings        | `#` through `######`.                                                                                                                                                                                 |
 | Lists           | `-` and `1.` at the left edge, one space after the marker. Numbers count up from the first.                                                                                                           |
 | Emphasis        | `*em*` and `**strong**`, with `_` beside other emphasis or at its inside edge: `**_both_**`. `***both***` stays.                                                                                      |
@@ -145,7 +178,7 @@ definitions, HTML, math, front matter) stays as and where you wrote it.
 | Thematic breaks | `---`                                                                                                                                                                                                 |
 | Hard breaks     | A trailing backslash.                                                                                                                                                                                 |
 | Punctuation     | In prose, curly quotes, ellipsis (`...`), em dash and bar (`--`), en dash, hyphens and minus (`-`), wide and non-breaking spaces become ASCII. Soft hyphens and zero-width spaces go. `&nbsp;` stays. |
-| Blank lines     | One between blocks, one newline at the end, LF line endings. Tight lists stay tight. Definitions may stay together.                                                                                   |
+| Blank lines     | One between blocks, one newline at the end, LF line endings. A byte order mark at the start goes. Tight lists stay tight. Definitions may stay together.                                              |
 
 For every file:
 

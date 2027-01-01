@@ -85,13 +85,21 @@ impl<'a, 's> Words<'a, 's> {
             NodeValue::Emph(_) if touches_emphasis(node) => self.emphasis(node, "_"),
             NodeValue::Emph(_) => self.emphasis(node, "*"),
             NodeValue::Strong(_) => self.emphasis(node, "**"),
+            // GitHub: shows a wiki link split over two lines as text.
+            NodeValue::WikiLink(_) => self.push(&self.source.joined(range, self.inside)),
             NodeValue::Escaped => self.push(self.source.slice(range)),
             NodeValue::HtmlInline(tag) => {
                 let name = tag_name(tag.trim_start_matches(['<', '/']));
                 if matches!(name.to_ascii_lowercase().as_str(), "code" | "kbd") {
                     self.literal = !tag.starts_with("</");
                 }
-                self.push(self.source.slice(range));
+                let tag = self.source.slice(range);
+                // GitHub: opens an HTML block with it at the start of a line.
+                if name.eq_ignore_ascii_case("source") {
+                    self.attach(tag);
+                } else {
+                    self.push(tag);
+                }
             }
             // The rest is copied, but links and the like hold prose.
             _ => match (node.first_child(), node.last_child()) {
@@ -155,14 +163,16 @@ impl<'a, 's> Words<'a, 's> {
         }
         for (i, word) in text.split([' ', '\t']).enumerate() {
             self.glue &= i == 0;
-            if !word.is_empty() {
+            if starts_with_emoji(word) {
+                self.attach(word);
+            } else if !word.is_empty() {
                 self.push(word);
             }
         }
     }
 
-    /// Add a piece that would look lost at the start of a line. A space before
-    /// it stays, and no line break goes there.
+    /// Add a piece that should not start a line. A space before it stays, and
+    /// no line break goes there.
     fn attach(&mut self, piece: &str) {
         if let Some(word) = self.words.last_mut()
             && !self.glue
@@ -194,6 +204,16 @@ fn touches_emphasis(node: Node<'_>) -> bool {
     })
 }
 
+/// True for `:tada:`.
+/// GitHub: shows it as text after a line break.
+fn starts_with_emoji(word: &str) -> bool {
+    let name = word.strip_prefix(':').and_then(|rest| rest.split_once(':'));
+    name.is_some_and(|(name, _)| {
+        let in_name = |ch: char| ch.is_ascii_alphanumeric() || "_+-".contains(ch);
+        !name.is_empty() && name.chars().all(in_name)
+    })
+}
+
 pub(super) fn join(words: &[Word]) -> String {
     let words: Vec<&str> = words.iter().map(|word| word.text.as_str()).collect();
     words.join(" ")
@@ -210,7 +230,7 @@ const TRIES: usize = 100;
 /// ends in a backslash is left to the page comparison.
 pub(super) fn fill(lead: &str, words: &[Word], width: usize) -> Vec<String> {
     let is_label = lead.starts_with("[^");
-    // GitHub needs text on the line of a checkbox, so no break goes here.
+    // GitHub: needs text on the line of a checkbox, so no break goes here.
     let lead = match lead {
         "" => String::new(),
         _ => format!("{lead} "),

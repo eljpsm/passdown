@@ -17,7 +17,8 @@
 //! - a line break between Chinese or Japanese characters compares equal to a
 //!   space, though Firefox shows only the space
 //! - GitHub does not use comrak, and a line break inside `[^...]` that is no
-//!   footnote, or before `<source`, can change the page there alone
+//!   footnote, or after an escaped alert marker, can change the page there
+//!   alone
 
 use comrak::nodes::{Node, NodeValue};
 use comrak::{Arena, parse_document};
@@ -29,14 +30,16 @@ use super::source::Source;
 /// HTML whitespace. Unicode spaces such as NBSP render, so they are content.
 const SPACE: [char; 5] = [' ', '\t', '\n', '\x0c', '\r'];
 
-/// Elements whose whitespace renders. Math is found by its
-/// `data-math-style` attribute instead: TeX reads its line breaks.
+/// Elements whose whitespace renders.
+/// GitHub: gives math to TeX, which reads its line breaks. Math is found by
+/// its `data-math-style` attribute instead.
 const EXACT_TAGS: [&str; 4] = ["pre", "script", "style", "textarea"];
 
 /// The page of each block of `text`, for blocks that start on `starts`.
 /// Rendered twice: as passdown reads it, from the tree `root`, and as plain
-/// GitHub Markdown, where a bare URL is a link and an alert is a quote. The
-/// letters of the source count too, as a page does not show everything.
+/// GitHub Markdown, where a bare URL is a link, an alert is a quote, and math
+/// and wiki links are text. The letters of the source count too, as a page
+/// does not show everything.
 ///
 /// This spoils `root` for any other use: its text nodes hold the masked text
 /// afterwards. Sparing it would cost another parse.
@@ -59,9 +62,13 @@ pub(super) fn pages(text: &str, root: Node<'_>, starts: &[usize]) -> Vec<String>
         }
     };
     render(root);
+    // GitHub: links bare URLs. It shows some alerts, dollar signs and wiki
+    // links as text where comrak does not.
     let mut github = options(text);
     github.extension.autolink = true;
     github.extension.alerts = false;
+    github.extension.math_dollars = false;
+    github.extension.wikilinks_title_before_pipe = false;
     render(parse_document(&Arena::new(), text, &github));
 
     let source = Source::new(text);
