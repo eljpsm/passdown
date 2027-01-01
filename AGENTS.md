@@ -20,6 +20,8 @@ change is left as written, with a note.
 - The comparison decides what is safe. Do not teach the writer what is dangerous
   in Markdown. Ask the parser.
 - Mark code that is there only for GitHub with `// GitHub: <what GitHub does>`.
+  Each case has a row with its reference in the README's table. It only leaves
+  text as it is, and never rewrites it into something else.
 - A rule that changes the page on purpose has to be declared in the comparison.
 
 ## Tests
