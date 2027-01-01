@@ -135,7 +135,7 @@ definitions, HTML, math, front matter) stays as and where you wrote it.
 
 | Element         | Rule                                                                                                                                                                                                  |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Prose           | Filled to 80 display columns, in footnotes too. A longer word gets its own line. Alert marker lines, and paragraphs with HTML or math across lines, stay as written.                                  |
+| Prose           | Filled to 80 display columns, in footnotes too. A longer word gets its own line. Alert marker lines, and paragraphs with a tag, comment or formula across lines, stay as written.                     |
 | Headings        | `#` through `######`.                                                                                                                                                                                 |
 | Lists           | `-` and `1.` at the left edge, one space after the marker. Numbers count up from the first.                                                                                                           |
 | Emphasis        | `*em*` and `**strong**`, with `_` beside other emphasis or at its inside edge: `**_both_**`. `***both***` stays.                                                                                      |
@@ -145,7 +145,7 @@ definitions, HTML, math, front matter) stays as and where you wrote it.
 | Thematic breaks | `---`                                                                                                                                                                                                 |
 | Hard breaks     | A trailing backslash.                                                                                                                                                                                 |
 | Punctuation     | In prose, curly quotes, ellipsis (`...`), em dash and bar (`--`), en dash, hyphens and minus (`-`), wide and non-breaking spaces become ASCII. Soft hyphens and zero-width spaces go. `&nbsp;` stays. |
-| Blank lines     | One between blocks, one newline at the end, LF line endings. Tight lists stay tight. Definitions may stay together.                                                                                   |
+| Blank lines     | One between blocks, one newline at the end, LF line endings. A byte order mark at the start goes. Tight lists stay tight. Definitions may stay together.                                              |
 
 For every file:
 

@@ -188,6 +188,7 @@ fn options(input: &str) -> Options<'static> {
     options.extension.strikethrough = true;
     options.extension.alerts = true;
     options.extension.math_dollars = true;
+    options.extension.wikilinks_title_before_pipe = true;
     let delimiter = if input.starts_with("+++\n") {
         "+++"
     } else {

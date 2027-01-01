@@ -85,13 +85,20 @@ impl<'a, 's> Words<'a, 's> {
             NodeValue::Emph(_) if touches_emphasis(node) => self.emphasis(node, "_"),
             NodeValue::Emph(_) => self.emphasis(node, "*"),
             NodeValue::Strong(_) => self.emphasis(node, "**"),
+            NodeValue::WikiLink(_) => self.push(&self.source.joined(range, self.inside)),
             NodeValue::Escaped => self.push(self.source.slice(range)),
             NodeValue::HtmlInline(tag) => {
                 let name = tag_name(tag.trim_start_matches(['<', '/']));
                 if matches!(name.to_ascii_lowercase().as_str(), "code" | "kbd") {
                     self.literal = !tag.starts_with("</");
                 }
-                self.push(self.source.slice(range));
+                let tag = self.source.slice(range);
+                // At the start of a line, GitHub opens an HTML block with it.
+                if name.eq_ignore_ascii_case("source") {
+                    self.attach(tag);
+                } else {
+                    self.push(tag);
+                }
             }
             // The rest is copied, but links and the like hold prose.
             _ => match (node.first_child(), node.last_child()) {
@@ -155,14 +162,15 @@ impl<'a, 's> Words<'a, 's> {
         }
         for (i, word) in text.split([' ', '\t']).enumerate() {
             self.glue &= i == 0;
-            if !word.is_empty() {
+            if starts_with_emoji(word) {
+                self.attach(word);
+            } else if !word.is_empty() {
                 self.push(word);
             }
         }
     }
 
-    /// Add a piece that would look lost at the start of a line. A space before
-    /// it stays, and no line break goes there.
+    /// Add a piece that should not start a line. A space before it stays, and no line break goes there.
     fn attach(&mut self, piece: &str) {
         if let Some(word) = self.words.last_mut()
             && !self.glue
@@ -191,6 +199,15 @@ fn touches_emphasis(node: Node<'_>) -> bool {
         side.or(node.parent()).is_some_and(|near| {
             matches!(near.data().value, NodeValue::Emph(_) | NodeValue::Strong(_))
         })
+    })
+}
+
+/// True for `:tada:`. After a line break, GitHub shows it as text.
+fn starts_with_emoji(word: &str) -> bool {
+    let name = word.strip_prefix(':').and_then(|rest| rest.split_once(':'));
+    name.is_some_and(|(name, _)| {
+        let in_name = |ch: char| ch.is_ascii_alphanumeric() || "_+-".contains(ch);
+        !name.is_empty() && name.chars().all(in_name)
     })
 }
 

@@ -12,6 +12,14 @@ use super::table;
 /// The width prose is filled to, in display columns.
 const WIDTH: usize = 80;
 
+const ALERTS: [&str; 5] = [
+    "[!note]",
+    "[!tip]",
+    "[!important]",
+    "[!warning]",
+    "[!caution]",
+];
+
 /// The formatted lines of a top-level block.
 pub(super) fn write(source: &Source<'_>, node: Node<'_>) -> (Vec<String>, Vec<Diagnostic>) {
     let mut writer = Writer {
@@ -56,6 +64,7 @@ impl Writer<'_, '_> {
         match &node.data().value {
             // The line breaks in HTML and math are the author's.
             _ if has_multiline_html_or_math(node) => self.copied(node, at),
+            NodeValue::Paragraph if self.starts_as_alert(node, at) => self.copied(node, at),
             NodeValue::Paragraph => {
                 let lead = self.source.lead(node, &at.inside);
                 fill(&lead, &self.words(node, at), at.width)
@@ -96,6 +105,14 @@ impl Writer<'_, '_> {
         let span = node.data().sourcepos;
         let lines = span.start.line..=span.end.line;
         self.source.lines(lines, &at.inside)
+    }
+
+    /// True for an alert marker that comrak reads as text. GitHub looks for it
+    /// on the page, so it can be escaped, or stand in a `<blockquote>`.
+    fn starts_as_alert(&self, node: Node<'_>, at: &Place) -> bool {
+        let line = node.data().sourcepos.start.line;
+        let line = self.source.content_line(line, &at.inside).replace('\\', "");
+        ALERTS.contains(&line.trim().to_ascii_lowercase().as_str())
     }
 
     fn report(&mut self, node: Node<'_>, kind: DiagKind) {
