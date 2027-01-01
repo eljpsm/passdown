@@ -83,6 +83,27 @@ templates to `ignore`.
 Global Git ignore files and other VCS ignore formats are not read. Directory
 walks always skip `.git`, `.hg`, `.svn`, and `.jj` metadata directories.
 
+## Only GitHub's Markdown
+
+passdown reads GitHub's Markdown and nothing else, on purpose. There are no
+options for others.
+
+Syntax of other tools is plain text to it: directives (`:::note`), admonitions
+(`!!!`), definition lists, template tags (`{% %}`, `{{< >}}`). It gets filled
+without a warning, which can break it on your site. Put
+[`passdown-disable`](#disabling-formatting) around it, or
+[`ignore`](#configuration) the whole file:
+
+```markdown
+<!-- passdown-disable -->
+
+:::note
+This block stays as written.
+:::
+
+<!-- passdown-enable -->
+```
+
 ## Disabling formatting
 
 `passdown-disable-file` leaves everything after it as written. Put it first to
@@ -111,9 +132,6 @@ These comments work only outside lists and block quotes.
 
 This is all passdown rewrites. Everything else (escapes, links and their
 definitions, HTML, math, front matter) stays as and where you wrote it.
-
-passdown reads GitHub's Markdown. Syntax of other tools (`:::` blocks, `!!!`
-admonitions) is plain text to it and gets filled.
 
 | Element         | Rule                                                                                                                                                                                                  |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
