@@ -190,7 +190,8 @@ fn options(input: &str) -> Options<'static> {
     options.extension.alerts = true;
     options.extension.math_dollars = true;
     options.extension.wikilinks_title_before_pipe = true;
-    // GitHub: takes front matter out of the text.
+    // GitHub: takes `---` front matter out of the text. It shows `+++` as a
+    // paragraph. Reading that too is our extra, so that it stays as written.
     let delimiter = if input.starts_with("+++\n") {
         "+++"
     } else {

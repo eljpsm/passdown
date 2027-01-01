@@ -171,7 +171,8 @@ impl<'a, 's> Words<'a, 's> {
         }
     }
 
-    /// Add a piece that should not start a line. A space before it stays, and no line break goes there.
+    /// Add a piece that should not start a line. A space before it stays, and
+    /// no line break goes there.
     fn attach(&mut self, piece: &str) {
         if let Some(word) = self.words.last_mut()
             && !self.glue
