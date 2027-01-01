@@ -17,7 +17,8 @@
 //! - a line break between Chinese or Japanese characters compares equal to a
 //!   space, though Firefox shows only the space
 //! - GitHub does not use comrak, and a line break inside `[^...]` that is no
-//!   footnote can change the page there alone
+//!   footnote, or after an escaped alert marker, can change the page there
+//!   alone
 
 use comrak::nodes::{Node, NodeValue};
 use comrak::{Arena, parse_document};
